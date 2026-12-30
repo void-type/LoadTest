@@ -49,7 +49,7 @@ public class LoadTestOptions : ICommandParameterSet
 
     [Option("domain", Description = "Primary domain. URLs from domain-alts are rewritten to this domain. Defaults to the domain of the path if it's a URL.", ValueName = "example.com")]
     [HasDefaultValue]
-    public string? PrimaryDomain { get => field ?? UriHelpers.GetDomain(SitemapUrl); init; }
+    public string? PrimaryDomain { get => string.IsNullOrWhiteSpace(field) ? UriHelpers.GetDomain(SitemapUrl) : field; init; }
 
     [Option("domain-alts", Description = "Domains to rewrite to the primary domain, such as a production domain found in a sitemap for another environment.", ValueName = "www.example.com")]
     [HasDefaultValue]

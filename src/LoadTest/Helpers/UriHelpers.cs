@@ -26,12 +26,22 @@ public static class UriHelpers
 
     private static (string? Host, int? Port) SplitDomain(string? domain)
     {
+        domain = RemoveScheme(domain);
+
         if (!Uri.TryCreate($"https://{domain}", UriKind.Absolute, out var uri))
         {
             return (domain, null);
         }
 
-        return (uri.Host, uri.IsDefaultPort ? null : uri.Port);
+        // Normalized URLs don't include default ports.
+        return (uri.Host, uri.Port is 80 or 443 ? null : uri.Port);
+    }
+
+    private static string? RemoveScheme(string? domain)
+    {
+        domain = domain?.Trim();
+
+        return domain is null ? null : GetDomain(domain) ?? domain;
     }
 
     /// <summary>
@@ -43,7 +53,7 @@ public static class UriHelpers
         {
             // Basic cleanup
             url = url.Trim().ToLowerInvariant().TrimStart('~');
-            primaryDomain = primaryDomain?.ToLowerInvariant();
+            primaryDomain = RemoveScheme(primaryDomain)?.ToLowerInvariant();
 
             // Protocol normalization
             if (url.StartsWith("//"))
@@ -75,6 +85,9 @@ public static class UriHelpers
             }
 
             var uriBuilder = new UriBuilder(url);
+
+            // Lowercase encoded characters too, so that %C3%89 and É are the same page.
+            uriBuilder.Path = uriBuilder.Uri.GetComponents(UriComponents.Path, UriFormat.SafeUnescaped).ToLowerInvariant();
 
             // Port normalization - remove default ports
             if (uriBuilder.Port == 80 || uriBuilder.Port == 443)

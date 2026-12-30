@@ -236,6 +236,24 @@ public sealed class UrlsRetrieverTests : IDisposable
         Assert.Empty(handler.Requests);
     }
 
+    [Theory]
+    [InlineData("/child.xml")]
+    [InlineData("ftp://example.com/child.xml")]
+    [InlineData("file:///child.xml")]
+    public async Task Child_sitemaps_that_are_not_http_are_errors_and_do_not_stop_the_others(string childUrl)
+    {
+        var handler = new FakeHttpMessageHandler()
+            .Add("https://example.com/sitemap.xml", SitemapIndex(childUrl, "https://example.com/good.xml"))
+            .Add("https://example.com/good.xml", UrlSet("https://example.com/a"));
+        var errorCount = 0;
+
+        var urls = await new UrlsRetriever(handler.CreateClient())
+            .GetUrlsAsync("https://example.com/sitemap.xml", null, null, CancellationToken.None, () => errorCount++);
+
+        Assert.Equal(["https://example.com/a"], urls);
+        Assert.Equal(1, errorCount);
+    }
+
     [Fact]
     public async Task Missing_file_throws()
     {

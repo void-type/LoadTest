@@ -39,7 +39,7 @@ public static class SitemapHelpers
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(line => line.StartsWith(directive, StringComparison.OrdinalIgnoreCase))
             .Select(line => line[directive.Length..].Trim())
-            .Where(url => Uri.TryCreate(url, UriKind.Absolute, out _))
+            .Where(url => UriHelpers.GetDomain(url) is not null)
             .Distinct()
             .ToArray();
     }
