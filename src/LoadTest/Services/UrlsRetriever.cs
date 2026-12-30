@@ -15,6 +15,11 @@ public class UrlsRetriever(HttpClient httpClient)
     /// </remarks>
     public async Task<string[]> GetUrlsAsync(string path, List<string>? customHeaders, string? userAgent, CancellationToken cancellationToken, Action? onSitemapError = null)
     {
+        if (!File.Exists(path) && UriHelpers.GetDomain(path) is null)
+        {
+            throw new FileNotFoundException($"'{path}' isn't a URL or an existing file.");
+        }
+
         var urls = File.Exists(path) && !path.EndsWith(".xml") && !path.EndsWith(".gz")
             ? await GetUrlsFromUrlListFileAsync(path, cancellationToken)
             : await GetUrlsFromSitemapUrlAsync(path, customHeaders, userAgent, onSitemapError, cancellationToken);
@@ -175,9 +180,9 @@ public class UrlsRetriever(HttpClient httpClient)
 
             return [];
         }
-        catch (XmlException ex)
+        catch (Exception ex) when (ex is XmlException or InvalidDataException)
         {
-            Console.WriteLine($"Error parsing XML of sitemap at {sitemapUrl} (Exception: {ex.Message}).");
+            Console.WriteLine($"Error reading sitemap at {sitemapUrl} (Exception: {ex.Message}).");
             onSitemapError?.Invoke();
 
             return [];

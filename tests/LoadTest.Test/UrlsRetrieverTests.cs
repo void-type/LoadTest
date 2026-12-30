@@ -95,9 +95,10 @@ public sealed class UrlsRetrieverTests : IDisposable
     public async Task A_failing_child_sitemap_does_not_stop_the_others()
     {
         var handler = new FakeHttpMessageHandler()
-            .Add("https://example.com/sitemap.xml", SitemapIndex("https://example.com/broken.xml", "https://example.com/bad-xml.xml", "https://example.com/missing.xml", "https://example.com/good.xml"))
+            .Add("https://example.com/sitemap.xml", SitemapIndex("https://example.com/broken.xml", "https://example.com/bad-xml.xml", "https://example.com/bad.xml.gz", "https://example.com/missing.xml", "https://example.com/good.xml"))
             .Add("https://example.com/broken.xml", HttpStatusCode.InternalServerError)
             .Add("https://example.com/bad-xml.xml", "<urlset><url>")
+            .Add("https://example.com/bad.xml.gz", [0x1f, 0x8b, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
             .Add("https://example.com/good.xml", UrlSet("https://example.com/a"));
 
         var urls = await GetUrlsAsync(handler, "https://example.com/sitemap.xml");
@@ -233,6 +234,12 @@ public sealed class UrlsRetrieverTests : IDisposable
 
         Assert.Equal(["https://example.com/a", "https://example.com/b"], urls);
         Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Missing_file_throws()
+    {
+        await Assert.ThrowsAsync<FileNotFoundException>(() => GetUrlsAsync(new FakeHttpMessageHandler(), Path.Combine(_tempFolder, "missing.txt")));
     }
 
     [Fact]

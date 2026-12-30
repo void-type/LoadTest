@@ -66,8 +66,9 @@ public class HttpRequestHelperTests
     {
         using var request = NewRequest();
 
-        HttpRequestHelper.ApplyHeaders(request, ["X-Custom: value with (odd) chars;"], null);
+        HttpRequestHelper.ApplyHeaders(request, ["X-Custom: value with (odd) chars;"], "bad (agent");
 
+        Assert.Equal(["bad (agent"], request.Headers.GetValues("User-Agent"));
         Assert.Equal(["value with (odd) chars;"], request.Headers.GetValues("X-Custom"));
     }
 
