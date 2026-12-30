@@ -9,7 +9,7 @@ public static class HttpRequestHelper
     {
         if (!string.IsNullOrWhiteSpace(userAgent))
         {
-            request.Headers.Add("User-Agent", userAgent);
+            request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
         }
 
         if (customHeaders is null)

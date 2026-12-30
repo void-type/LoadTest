@@ -7,7 +7,7 @@ using LoadTest.Services;
 namespace LoadTest;
 
 [CommandTitle]
-[CommandCancellation]
+[CommandException]
 public class LoadTestCommands(ICoconaAppContextAccessor contextAccessor)
 {
     public CancellationToken CancellationToken => contextAccessor?.Current?.CancellationToken ?? CancellationToken.None;
