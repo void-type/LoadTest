@@ -84,11 +84,11 @@ See `vt-loadtest -h` for more.
 
 `warm` requests every page once and saves nothing.
 
-- Logs each failed page or resource, then the slowest pages.
+- Logs each failed sitemap, page, or resource, then the slowest pages.
 - Exits with 1 if anything fails, no URLs are found, or it's cancelled.
 - `--resources` requests each resource once for the whole site. With `--browser`, it also covers images the browser lazy loads.
 - `--browser` runs third-party scripts, so visits may show up in analytics.
-- Query strings are removed from page URLs, so variants like `?page=2` aren't warmed.
+- Page URLs are lowercased and query strings are removed, so variants like `?page=2` aren't warmed.
 - Only the servers or CDN locations that answer the requests are warmed.
 
 For a quick warm-up without spidering, `load --seconds 0` also requests each URL once.

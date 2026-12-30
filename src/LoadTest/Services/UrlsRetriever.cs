@@ -10,11 +10,14 @@ public class UrlsRetriever(HttpClient httpClient)
     /// <summary>
     /// Get URLs from a local file, local/remote sitemap (plain or gzipped), or a root domain whose robots.txt lists sitemaps.
     /// </summary>
-    public async Task<string[]> GetUrlsAsync(string path, List<string>? customHeaders, string? userAgent, CancellationToken cancellationToken)
+    /// <remarks>
+    /// Sitemaps that can't be read are logged and skipped. <paramref name="onSitemapError"/> is called for each.
+    /// </remarks>
+    public async Task<string[]> GetUrlsAsync(string path, List<string>? customHeaders, string? userAgent, CancellationToken cancellationToken, Action? onSitemapError = null)
     {
         var urls = File.Exists(path) && !path.EndsWith(".xml") && !path.EndsWith(".gz")
             ? await GetUrlsFromUrlListFileAsync(path, cancellationToken)
-            : await GetUrlsFromSitemapUrlAsync(path, customHeaders, userAgent, cancellationToken);
+            : await GetUrlsFromSitemapUrlAsync(path, customHeaders, userAgent, onSitemapError, cancellationToken);
 
         Console.WriteLine($"Found {urls.Length} URLs.");
 
@@ -47,7 +50,7 @@ public class UrlsRetriever(HttpClient httpClient)
             .ToArray();
     }
 
-    private async Task<string[]> GetUrlsFromSitemapUrlAsync(string sitemapUrl, List<string>? customHeaders, string? userAgent, CancellationToken cancellationToken)
+    private async Task<string[]> GetUrlsFromSitemapUrlAsync(string sitemapUrl, List<string>? customHeaders, string? userAgent, Action? onSitemapError, CancellationToken cancellationToken)
     {
         Console.WriteLine("Getting URLs from sitemap.");
 
@@ -57,7 +60,7 @@ public class UrlsRetriever(HttpClient httpClient)
 
         foreach (var url in sitemapUrls)
         {
-            urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(url, customHeaders, userAgent, cancellationToken));
+            urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(url, customHeaders, userAgent, onSitemapError, cancellationToken));
         }
 
         return urls
@@ -104,7 +107,7 @@ public class UrlsRetriever(HttpClient httpClient)
         }
     }
 
-    private async Task<List<string>> GetUrlsFromSitemapRecursiveAsync(string sitemapUrl, List<string>? customHeaders, string? userAgent, CancellationToken cancellationToken)
+    private async Task<List<string>> GetUrlsFromSitemapRecursiveAsync(string sitemapUrl, List<string>? customHeaders, string? userAgent, Action? onSitemapError, CancellationToken cancellationToken)
     {
         try
         {
@@ -140,7 +143,7 @@ public class UrlsRetriever(HttpClient httpClient)
             foreach (var childSitemapUrl in childSitemapUrls)
             {
                 Console.WriteLine($"Following child sitemap at {childSitemapUrl}.");
-                urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(childSitemapUrl, customHeaders, userAgent, cancellationToken));
+                urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(childSitemapUrl, customHeaders, userAgent, onSitemapError, cancellationToken));
             }
 
             return urls;
@@ -148,12 +151,14 @@ public class UrlsRetriever(HttpClient httpClient)
         catch (HttpRequestException ex)
         {
             Console.WriteLine($"Error retrieving sitemap at {sitemapUrl} (Status Code: {ex.StatusCode}).");
+            onSitemapError?.Invoke();
 
             return [];
         }
         catch (XmlException ex)
         {
             Console.WriteLine($"Error parsing XML of sitemap at {sitemapUrl} (Exception: {ex.Message}).");
+            onSitemapError?.Invoke();
 
             return [];
         }
