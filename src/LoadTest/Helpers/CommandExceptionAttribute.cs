@@ -19,7 +19,7 @@ public sealed class CommandExceptionAttribute : CommandFilterAttribute
         catch (OperationCanceledException)
         {
             // Cancelled before the command can show results, such as while loading the sitemap.
-            Console.WriteLine("Cancelled.");
+            Output.WriteLine("Cancelled.");
             return 1;
         }
         catch (Exception ex) when (ex is not (CommandExitedException or ParameterBinderException))
@@ -27,7 +27,7 @@ public sealed class CommandExceptionAttribute : CommandFilterAttribute
             // Cocona handles its own exceptions.
             var isVerbose = ctx.ParsedCommandLine.Options.Any(x => x.Option.Name == "verbose");
 
-            await Console.Error.WriteLineAsync(isVerbose ? ex.ToString() : $"Error: {ex.Message} Use --verbose for details.");
+            Output.WriteErrorLine(isVerbose ? ex.ToString() : $"Error: {ex.Message} Use --verbose for details.");
             return 1;
         }
     }

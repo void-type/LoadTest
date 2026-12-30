@@ -14,7 +14,7 @@ public static class FileHelper
 
         if (options.IsVerbose)
         {
-            Console.WriteLine($"Writing {content.Length} chars to {htmlFilePath}");
+            Output.WriteLine($"Writing {content.Length} chars to {htmlFilePath}");
         }
 
         Directory.CreateDirectory(htmlFileFolder);

@@ -26,16 +26,17 @@ public class PageArchiver(SiteCrawler siteCrawler, HtmlContentRetriever htmlCont
 
         var jobResult = new PageArchiveResult { PageResults = pages };
 
-        var missedPercent = (double)jobResult.RetrieveErrorCount / jobResult.RequestCount * 100;
-        Console.WriteLine($"{jobResult.RetrieveErrorCount} retrieve errors = {missedPercent:F2}%");
-
-        var scanErrorPercent = (double)jobResult.ScanErrorCount / jobResult.RequestCount * 100;
-        Console.WriteLine($"{jobResult.ScanErrorCount} scan errors = {scanErrorPercent:F2}%");
-
-        var otherErrorPercent = (double)jobResult.OtherErrorCount / jobResult.RequestCount * 100;
-        Console.WriteLine($"{jobResult.OtherErrorCount} other errors = {otherErrorPercent:F2}%");
+        WriteErrorCount(jobResult.RetrieveErrorCount, "retrieve error");
+        WriteErrorCount(jobResult.ScanErrorCount, "scan error");
+        WriteErrorCount(jobResult.OtherErrorCount, "other error");
 
         await FileHelper.SaveResultsCsvAsync(csvFilePath, jobResult);
+        Output.WriteLine($"Results saved to {csvFilePath}");
+
+        void WriteErrorCount(long count, string name)
+        {
+            Output.WriteLine($"{OutputFormat.Count(count, name)} = {OutputFormat.Percent(count, jobResult.RequestCount)}");
+        }
     }
 
     private static async Task<PageArchivePageResult> ProcessPageAsync(PageArchiveOptions options, HtmlContentRetriever client, Uri uri, bool isSpiderPass, CancellationToken cancellationToken)
@@ -70,7 +71,7 @@ public class PageArchiver(SiteCrawler siteCrawler, HtmlContentRetriever htmlCont
             {
                 if (options.IsVerbose)
                 {
-                    Console.WriteLine($"Skipping save for {uri} as it is a cross-domain redirect.");
+                    Output.WriteLine($"Skipping save for {uri} as it is a cross-domain redirect.");
                 }
 
                 return pageResult;
@@ -88,7 +89,7 @@ public class PageArchiver(SiteCrawler siteCrawler, HtmlContentRetriever htmlCont
             {
                 if (pageResult.WasSearchTermsFound)
                 {
-                    Console.WriteLine($"Found search terms {string.Join(", ", pageResult.SearchTermsFoundInHtml.Union(pageResult.SearchTermsFoundInText))} on {uri}");
+                    Output.WriteLine($"Found search terms {string.Join(", ", pageResult.SearchTermsFoundInHtml.Union(pageResult.SearchTermsFoundInText))} on {uri}");
                 }
 
                 return pageResult;
@@ -101,7 +102,7 @@ public class PageArchiver(SiteCrawler siteCrawler, HtmlContentRetriever htmlCont
                     return pageResult;
                 }
 
-                Console.WriteLine($"Saving {uri}. Found search terms {string.Join(", ", pageResult.SearchTermsFoundInHtml.Union(pageResult.SearchTermsFoundInText))}");
+                Output.WriteLine($"Saving {uri}. Found search terms {string.Join(", ", pageResult.SearchTermsFoundInHtml.Union(pageResult.SearchTermsFoundInText))}");
             }
 
             await FileHelper.SaveHtmlContentAsync(options, uri, page.HtmlContent, cancellationToken);
@@ -116,7 +117,7 @@ public class PageArchiver(SiteCrawler siteCrawler, HtmlContentRetriever htmlCont
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error archiving {uri.OriginalString}. {ex.Message}");
+            Output.WriteLine($"Error archiving {uri.OriginalString}. {ex.Message}");
             pageResult.IsError = true;
             return pageResult;
         }

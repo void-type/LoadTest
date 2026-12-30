@@ -109,6 +109,22 @@ Page URLs are always requested over HTTPS, even if the sitemap or URL list has `
 
 For a quick warm-up without spidering, `load --seconds 0` also requests each URL once.
 
+### Progress
+
+`load`, `archive`, and `warm` show a status line while running in a terminal:
+
+```text
+340/1200 pages (28%) | 12 errors | 38.2 PPS now | 45.3 PPS average
+```
+
+- "Now" covers the last 5 seconds. "Average" covers the whole run. If "now" drops well below "average", the site is slowing down.
+- `load` with a time limit shows the seconds left instead of the total pages.
+- With `--spider`, the total grows as pages are found.
+- Errors only appear once there are some. They include resource errors.
+- The status line is hidden when output is redirected, such as in CI or a pipe.
+
+`load` requests the same URLs many times, so it logs each different failure once. The results list the most frequent failures and how often each happened. After 1,000 different failures, new ones are only counted. Use `--verbose` to log every one.
+
 ### Pausing, resuming, and stopping
 
 While `load`, `archive`, or `warm` is running in an interactive terminal:

@@ -32,7 +32,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
             {
                 if (config.LogBrowserConsoleErrors)
                 {
-                    Console.WriteLine($"Browser console error on {uri.OriginalString}: {eventArgs.Message}");
+                    Output.WriteLine($"Browser console error on {uri.OriginalString}: {eventArgs.Message}");
                 }
             };
 
@@ -41,7 +41,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
             {
                 if (config.LogBrowserConsoleErrors && eventArgs.Message.Type == ConsoleType.Error)
                 {
-                    Console.WriteLine($"Browser console error on {uri.OriginalString}: {eventArgs.Message.Text}");
+                    Output.WriteLine($"Browser console error on {uri.OriginalString}: {eventArgs.Message.Text}");
                 }
             };
 
@@ -62,7 +62,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
 
             if (config.IsVerbose)
             {
-                Console.WriteLine($"{response.Status} {uri.OriginalString} - IsHtml: {isHtml}");
+                Output.WriteLine($"{OutputFormat.StatusCode(response.Status)} {uri.OriginalString} - IsHtml: {isHtml}");
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -78,7 +78,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
 
             if (result.IsRetrieveError)
             {
-                Console.WriteLine($"Failed to retrieve HTML content for {uri.OriginalString}. StatusCode: {response.Status}, IsHtml: {isHtml}");
+                Output.WriteLine($"Failed to retrieve HTML content for {uri.OriginalString}. StatusCode: {OutputFormat.StatusCode(response.Status)}, IsHtml: {isHtml}");
             }
             else if (isHtml)
             {
@@ -97,7 +97,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error retrieving HTML content for {uri.OriginalString}: {ex.Message}");
+            Output.WriteLine($"Error retrieving HTML content for {uri.OriginalString}: {ex.Message}");
             result.IsRetrieveError = true;
         }
 
@@ -123,7 +123,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
 
             if (config.IsVerbose)
             {
-                Console.WriteLine($"{response.StatusCode} {uri.OriginalString} - IsHtml: {isHtml}");
+                Output.WriteLine($"{OutputFormat.StatusCode(response.StatusCode)} {uri.OriginalString} - IsHtml: {isHtml}");
             }
 
             result.ResponseUrl = response.RequestMessage?.RequestUri;
@@ -134,7 +134,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
 
             if (result.IsRetrieveError)
             {
-                Console.WriteLine($"Failed to retrieve HTML content for {uri.OriginalString}. StatusCode: {response.StatusCode}, IsHtml: {isHtml}");
+                Output.WriteLine($"Failed to retrieve HTML content for {uri.OriginalString}. StatusCode: {OutputFormat.StatusCode(response.StatusCode)}, IsHtml: {isHtml}");
             }
             else if (isHtml)
             {
@@ -148,7 +148,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error retrieving HTML content for {uri.OriginalString}: {ex.Message}");
+            Output.WriteLine($"Error retrieving HTML content for {uri.OriginalString}: {ex.Message}");
             result.IsRetrieveError = true;
         }
 
@@ -182,14 +182,14 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
             {
                 // Without this, the page waits for the request until it times out.
                 await request.AbortAsync(RequestAbortErrorCode.Failed);
-                Console.WriteLine($"Error requesting {request.Url} from {pageUri.OriginalString}: {ex.Message}");
+                Output.WriteLine($"Error requesting {request.Url} from {pageUri.OriginalString}: {ex.Message}");
             }
             catch (Exception abortException)
             {
                 // The page likely closed before the request could continue, which isn't a problem.
                 if (config.IsVerbose)
                 {
-                    Console.WriteLine($"Error stopping request {request.Url} from {pageUri.OriginalString}: {abortException.Message}");
+                    Output.WriteLine($"Error stopping request {request.Url} from {pageUri.OriginalString}: {abortException.Message}");
                 }
             }
         }

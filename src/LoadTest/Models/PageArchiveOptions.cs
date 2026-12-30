@@ -13,7 +13,7 @@ public class PageArchiveOptions : ICommandParameterSet, ICrawlOptions
     [HasDefaultValue]
     public List<string>? ExcludedUrlsRegexPatterns { get; init; }
 
-    [Option("output", ['o'], Description = "File path to save output to.", ValueName = "folder path")]
+    [Option("output", ['o'], Description = "Folder to save output to.", ValueName = "folder path")]
     public string OutputPath { get; init; } = string.Empty;
 
     [Option("browser", ['b'], Description = "Use browser (Puppeteer) to fully render pages, including JS. Otherwise only HTML source is considered.")]

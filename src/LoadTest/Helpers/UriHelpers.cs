@@ -142,7 +142,7 @@ public static class UriHelpers
         {
             if (!quiet)
             {
-                Console.WriteLine($"Error normalizing {url}. {ex.Message}");
+                Output.WriteLine($"Error normalizing {url}. {ex.Message}");
             }
 
             return null;

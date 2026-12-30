@@ -40,4 +40,7 @@ public partial class PageArchivePageResult(Uri url) : ICrawlPageResult
 
     [CsvConverter(typeof(StringListConverter))]
     public List<string> SearchTermsFoundInText { get; set; } = [];
+
+    // Only for progress. Not part of the archive results.
+    int ICrawlPageResult.ErrorCount => IsError || IsRetrieveError || IsScanError ? 1 : 0;
 }

@@ -16,4 +16,6 @@ public class WarmPageResult(Uri uri) : ICrawlPageResult
     public int ResourceRequestCount { get; set; }
 
     public int ResourceErrorCount { get; set; }
+
+    public int ErrorCount => (IsError ? 1 : 0) + ResourceErrorCount;
 }

@@ -36,7 +36,10 @@ public sealed class LoadTesterMissTests : IDisposable
     [Fact]
     public async Task Forced_404_is_not_an_unintended_miss()
     {
-        Assert.Equal(0, (await RunAsync(chanceOf404: 100)).MissedRequestCount);
+        var metrics = await RunAsync(chanceOf404: 100);
+
+        Assert.Equal(0, metrics.MissedRequestCount);
+        Assert.Equal(1, metrics.IntentionalMissCount);
         Assert.NotEqual("https://example.com/a", Assert.Single(_handler.Requests).Url);
     }
 
