@@ -1,17 +1,18 @@
 ﻿using CsvHelper;
-using CsvHelper.Configuration;
-using CsvHelper.TypeConversion;
 
 namespace LoadTest.Csv;
 
-public class UriListConverter : DefaultTypeConverter
+public class UriListConverter : ICsvConverter<List<Uri>>
 {
-    public override string ConvertToString(object? value, IWriterRow row, MemberMapData memberMapData)
+    private const string Separator = "; ";
+
+    public List<Uri> Read(CsvReader reader, int index)
     {
-        if (value is List<Uri> list)
-        {
-            return string.Join("; ", list.Select(uri => uri.ToString()));
-        }
-        return string.Empty;
+        return [.. reader.GetString(index).Split(Separator, StringSplitOptions.RemoveEmptyEntries).Select(x => new Uri(x))];
+    }
+
+    public void Write(CsvWriter writer, List<Uri> value)
+    {
+        writer.WriteField(string.Join(Separator, value));
     }
 }

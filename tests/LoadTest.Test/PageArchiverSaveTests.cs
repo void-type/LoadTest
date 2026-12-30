@@ -3,7 +3,6 @@
 using CsvHelper;
 using LoadTest.Models;
 using LoadTest.Services;
-using System.Globalization;
 
 public sealed class PageArchiverSaveTests : IDisposable
 {
@@ -83,7 +82,7 @@ public sealed class PageArchiverSaveTests : IDisposable
         await ArchiveAsync(new() { SitemapUrl = _urlsPath, OutputPath = _outputFolder, IsSpiderEnabled = true, PrimaryDomain = "example.com" });
 
         using var reader = new StreamReader(Assert.Single(Directory.GetFiles(_outputFolder, "*.csv")));
-        using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
+        using var csv = CsvReader.Create(reader);
         var rows = csv.GetRecords<dynamic>()
             .Select(x => $"{x.Url} {x.StatusCode} {x.IsRetrieveError} {x.IsOnlyFoundBySpider}")
             .ToArray();

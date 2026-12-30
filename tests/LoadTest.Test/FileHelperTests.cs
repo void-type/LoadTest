@@ -108,13 +108,36 @@ public sealed class FileHelperTests : IDisposable
         var lines = await File.ReadAllLinesAsync(csvPath);
 
         Assert.Equal(3, lines.Length);
-        Assert.Contains("Url", lines[0]);
-        Assert.Contains("SearchTermsFoundInHtml", lines[0]);
+        Assert.Equal("Url,FinalUrl,IsRedirected,IsCrossDomainRedirect,StatusCode,IsError,IsRetrieveError,HtmlSaved,IsOnlyFoundBySpider,IsScanError,SpiderLinks,WasSearchTermsFound,SearchTermsFoundInHtml,SearchTermsFoundInText", lines[0]);
         Assert.Contains("https://example.com/one", lines[1]);
         Assert.Contains("alpha; beta", lines[1]);
         Assert.Contains("https://example.com/a; https://example.com/b", lines[1]);
         Assert.Contains("https://example.com/two", lines[2]);
         Assert.Contains("404", lines[2]);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/caf%C3%A9", "https://example.com/café")]
+    [InlineData("https://example.com/a%20b", "https://example.com/a b")]
+    public async Task SaveResultsCsvAsync_writes_readable_urls_in_every_column(string url, string expected)
+    {
+        var csvPath = Path.Combine(_outputPath, "results.csv");
+        var uri = new Uri(url);
+        var result = new PageArchiveResult
+        {
+            PageResults =
+            [
+                new PageArchivePageResult(uri) { FinalUrl = uri, SpiderLinks = [uri] },
+                new PageArchivePageResult(uri),
+            ],
+        };
+
+        await FileHelper.SaveResultsCsvAsync(csvPath, result);
+
+        var lines = await File.ReadAllLinesAsync(csvPath);
+
+        Assert.Equal($"{expected},{expected},False,False,0,False,False,False,False,False,{expected},False,,", lines[1]);
+        Assert.Equal($"{expected},,False,False,0,False,False,False,False,False,,False,,", lines[2]);
     }
 
     [Fact]
