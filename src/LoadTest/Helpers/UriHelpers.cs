@@ -15,13 +15,16 @@ public static class UriHelpers
     }
 
     /// <summary>
-    /// Checks if the URI is on the domain. If the domain doesn't include a port, then any port matches.
+    /// Checks if the URI is on the domain. If the domain doesn't include a port, then any port matches unless <paramref name="isPortStrict"/>,
+    /// where only the default port matches.
     /// </summary>
-    public static bool IsOnDomain(this Uri uri, string? domain)
+    public static bool IsOnDomain(this Uri uri, string? domain, bool isPortStrict = false)
     {
         var (host, port) = SplitDomain(domain);
 
-        return uri.Host.EqualsIgnoreCase(host) && (port is null || port == uri.Port);
+        var isPortMatch = port is null ? !isPortStrict || uri.IsDefaultPort : port == uri.Port;
+
+        return isPortMatch && uri.Host.EqualsIgnoreCase(host);
     }
 
     /// <summary>

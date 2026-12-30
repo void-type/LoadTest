@@ -388,7 +388,7 @@ public sealed class UrlsRetrieverTests : IDisposable
     public async Task Root_domain_with_unreadable_robots_txt_falls_back_to_sitemap_xml()
     {
         using var client = new FakeHttpMessageHandler()
-            .Add("https://example.com/robots.txt", () => new(HttpStatusCode.OK) { Content = new StringContent("x") { Headers = { ContentEncoding = { "made-up" } } } })
+            .Add("https://example.com/robots.txt", () => new(HttpStatusCode.OK) { Content = new StringContent("x") { Headers = { ContentEncoding = { "zstd" } } } })
             .Add("https://example.com/sitemap.xml", "<urlset><url><loc>https://example.com/a</loc></url></urlset>")
             .CreateClient();
 

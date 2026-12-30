@@ -50,11 +50,29 @@ public class ContentDecodingTests
         Assert.Equal("", await empty.ReadDecodedStringAsync(CancellationToken.None));
     }
 
-    [Fact]
-    public async Task Unsupported_encoding_throws()
+    [Theory]
+    [InlineData("UTF-8")]
+    [InlineData("identity")]
+    [InlineData("none")]
+    public async Task Ignores_values_that_are_not_encodings(string encoding)
+    {
+        using var content = new StringContent("<p>café</p>");
+        content.Headers.ContentEncoding.Add(encoding);
+
+        Assert.Equal("<p>café</p>", await content.ReadDecodedStringAsync(CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("zstd")]
+    [InlineData("ZSTD")]
+    [InlineData("compress")]
+    [InlineData("x-compress")]
+    [InlineData("dcb")]
+    [InlineData("dcz")]
+    public async Task Unsupported_encoding_throws(string encoding)
     {
         using var content = new StringContent("hi");
-        content.Headers.ContentEncoding.Add("made-up");
+        content.Headers.ContentEncoding.Add(encoding);
 
         await Assert.ThrowsAsync<InvalidDataException>(() => content.ReadDecodedStringAsync(CancellationToken.None));
     }

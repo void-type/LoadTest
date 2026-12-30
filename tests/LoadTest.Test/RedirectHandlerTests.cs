@@ -20,11 +20,13 @@ public class RedirectHandlerTests
     [InlineData("/new", "https://example.com/new", true)]
     [InlineData("https://other.com/new", "https://other.com/new", false)]
     [InlineData("https://www.example.com/new", "https://www.example.com/new", true)]
+    [InlineData("https://www.example.com:6002/new", "https://www.example.com:6002/new", false)]
+    [InlineData("https://example.com:6002/new", "https://example.com:6002/new", false)]
     public async Task Custom_headers_are_not_sent_to_other_sites(string location, string expectedUrl, bool isKeySent)
     {
         _handler.AddRedirect("https://example.com/old", location).Add(expectedUrl, "hi");
 
-        using var response = await SendAsync("https://example.com/old", trustedDomains: ["www.example.com"]);
+        using var response = await SendAsync("https://example.com/old", trustedDomains: ["example.com", "www.example.com"]);
 
         Assert.Equal("hi", await response.Content.ReadAsStringAsync());
         Assert.Equal(2, _handler.Requests.Count);

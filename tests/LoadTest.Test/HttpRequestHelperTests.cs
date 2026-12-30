@@ -90,6 +90,21 @@ public class HttpRequestHelperTests
         Assert.Equal(expected, headers);
     }
 
+    [Theory]
+    // The requested site is always trusted
+    [InlineData("https://example.com:8443/", "https://example.com:8443/page", "example.com", true)]
+    [InlineData("https://example.com/", "https://example.com:8443/page", "example.com", false)]
+    [InlineData("https://example.com/", "https://example.com:8443/page", "example.com:443", false)]
+    [InlineData("https://example.com/", "https://example.com:8443/page", "example.com:8443", true)]
+    [InlineData("https://example.com/", "https://example.com:9443/page", "example.com:8443", false)]
+    [InlineData("https://example.com:8443/", "https://example.com/page", "example.com", true)]
+    public void GetHeadersFor_only_trusts_other_ports_if_the_domain_includes_them(string requested, string target, string trustedDomain, bool isTrusted)
+    {
+        var headers = HttpRequestHelper.GetHeadersFor(["Authorization: secret"], new(requested), new(target), [trustedDomain]);
+
+        Assert.Equal(isTrusted, headers.Count == 1);
+    }
+
     [Fact]
     public void GetHeadersFor_accepts_null()
     {

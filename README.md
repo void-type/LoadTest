@@ -93,7 +93,7 @@ Page URLs are always requested over HTTPS, even if the sitemap or URL list has `
 
 ### Custom headers
 
-`--header` is sent with every sitemap and page the tool requests. It isn't sent to other sites that a page redirects to or loads resources from. A different port or `http://` counts as another site. To include other domains, use `--domain`, `--domain-alts`, or `--resource-domains` (only for `load` and `warm`). Custom `User-Agent`, `Accept`, `Accept-Encoding`, and `Accept-Language` headers are sent to every site.
+`--header` is sent with every sitemap and page the tool requests. It isn't sent to other sites that a page redirects to or loads resources from. A different port or `http://` counts as another site. To include other domains, use `--domain`, `--domain-alts`, or `--resource-domains` (only for `load` and `warm`). For custom headers, a domain without a port only matches the default port, so include the port if it needs one, such as `example.com:8443`. Custom `User-Agent`, `Accept`, `Accept-Encoding`, and `Accept-Language` headers are sent to every site.
 
 ### Warming a site
 

@@ -63,8 +63,9 @@ public static class ResponseExtensions
             "gzip" or "x-gzip" => new GZipStream(compressed, CompressionMode.Decompress),
             "deflate" => new ZLibStream(compressed, CompressionMode.Decompress),
             "br" => new BrotliStream(compressed, CompressionMode.Decompress),
-            "identity" => compressed,
-            _ => throw new InvalidDataException($"Content encoding '{encoding}' isn't supported."),
+            "zstd" or "compress" or "x-compress" or "dcb" or "dcz" => throw new InvalidDataException($"Content encoding '{encoding}' isn't supported."),
+            // Some servers send values that aren't encodings, such as UTF-8. Browsers ignore them.
+            _ => compressed,
         };
 
         await using var result = new MemoryStream();

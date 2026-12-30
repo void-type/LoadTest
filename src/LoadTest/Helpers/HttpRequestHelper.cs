@@ -66,8 +66,9 @@ public static class HttpRequestHelper
             return false;
         }
 
+        // Another port can be another app, so it's only trusted if the domain includes it.
         return targetUri.Authority == requestedUri.Authority ||
-            (trustedDomains?.Any(x => !string.IsNullOrWhiteSpace(x) && targetUri.IsOnDomain(x)) ?? false);
+            (trustedDomains?.Any(x => !string.IsNullOrWhiteSpace(x) && targetUri.IsOnDomain(x, isPortStrict: true)) ?? false);
     }
 
     private static void AddHeaders(HttpRequestMessage request, List<KeyValuePair<string, string>> customHeaders, string? userAgent)
