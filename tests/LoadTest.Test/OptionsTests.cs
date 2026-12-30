@@ -15,6 +15,7 @@ public class OptionsTests
         Assert.Equal("localhost:5111", new PageArchiveOptions { SitemapUrl = path }.PrimaryDomain);
         Assert.Equal("localhost:5111", new WarmOptions { SitemapUrl = path }.PrimaryDomain);
         Assert.Equal("example.com", new WarmOptions { SitemapUrl = path, PrimaryDomain = "example.com" }.PrimaryDomain);
+        Assert.Equal("localhost:5111", new WarmOptions { SitemapUrl = path, PrimaryDomain = "" }.PrimaryDomain);
         Assert.Null(new WarmOptions { SitemapUrl = "./urls.txt" }.PrimaryDomain);
     }
 

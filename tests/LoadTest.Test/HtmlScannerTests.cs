@@ -287,6 +287,26 @@ public class HtmlScannerTests
     }
 
     [Fact]
+    public async Task FindResourceLinksAsync_handles_a_malformed_srcset()
+    {
+        var html = $"<img src=\"/a.png\" srcset=\"/b.png{new string(',', 100_000)} /c.png 2x\">";
+
+        var links = await HtmlScanner.FindResourceLinksAsync(PageUri, html, null, CancellationToken.None, includeSrcset: true);
+
+        Assert.Equal(["/a.png", "/b.png", "/c.png"], links.Select(x => x.AbsolutePath));
+    }
+
+    [Fact]
+    public async Task FindResourceLinksAsync_allowed_domain_can_include_a_port()
+    {
+        const string html = "<img src=\"https://localhost:5001/a.png\"><img src=\"https://localhost:5002/b.png\">";
+
+        var links = await HtmlScanner.FindResourceLinksAsync(PageUri, html, ["localhost:5001"], CancellationToken.None);
+
+        Assert.Equal([new Uri("https://localhost:5001/a.png")], links);
+    }
+
+    [Fact]
     public async Task FindResourceLinksAsync_ignores_srcset_by_default()
     {
         var links = await HtmlScanner.FindResourceLinksAsync(PageUri, "<img src=\"/a.png\" srcset=\"/b.png 2x\">", null, CancellationToken.None);

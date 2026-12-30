@@ -160,6 +160,14 @@ public class UrlsRetriever(HttpClient httpClient)
 
             foreach (var childSitemapUrl in childSitemapUrls)
             {
+                // Also keeps a remote sitemap from reading local or network files.
+                if (UriHelpers.GetDomain(childSitemapUrl) is null)
+                {
+                    Console.WriteLine($"Skipping child sitemap at {childSitemapUrl} because it isn't an HTTP(S) URL.");
+                    onSitemapError?.Invoke();
+                    continue;
+                }
+
                 Console.WriteLine($"Following child sitemap at {childSitemapUrl}.");
                 urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(childSitemapUrl, customHeaders, userAgent, visitedSitemapUrls, onSitemapError, cancellationToken));
             }

@@ -41,7 +41,7 @@ public static partial class HtmlScanner
             }
 
             var isAllowedDomain = resourceUri.Host.EqualsIgnoreCase(pageUri.Host) ||
-                (allowedResourceDomains?.Any(domain => resourceUri.Host.EqualsIgnoreCase(domain)) ?? false);
+                (allowedResourceDomains?.Any(domain => resourceUri.IsOnDomain(domain)) ?? false);
 
             if (isAllowedDomain)
             {
@@ -72,11 +72,11 @@ public static partial class HtmlScanner
 
         var srcset = element.GetAttribute(isLink ? "imagesrcset" : "srcset") ?? string.Empty;
 
-        return [url, .. SrcsetCandidateRegex().Matches(srcset).Select(x => x.Groups["url"].Value)];
+        return [url, .. SrcsetCandidateRegex().Matches(srcset).Select(x => x.Groups["url"].Value.TrimEnd(','))];
     }
 
-    // Candidates are a URL and an optional size, such as "small.jpg 480w, large.jpg 2x". URLs can contain commas, but not end with one.
-    [GeneratedRegex(@"[\s,]*(?<url>\S*[^\s,])(?:\s+[^,]*)?(?:,|$)", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    // Candidates are a URL and an optional size, such as "small.jpg 480w, large.jpg 2x". URLs can contain commas. One at the end means there's no size.
+    [GeneratedRegex(@"(?<url>[^\s,]\S*)(?:(?<!,)\s+[^,]*)?", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex SrcsetCandidateRegex();
 
     /// <summary>

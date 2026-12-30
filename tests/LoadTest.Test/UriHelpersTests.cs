@@ -101,11 +101,46 @@ public class UriHelpersTests
     // A port in the equivalent is replaced, and has to match
     [InlineData("example.com", "localhost:5111", "https://localhost:5111/a", "https://example.com/a")]
     [InlineData("example.com", "localhost:5111", "https://localhost:9999/a", "https://localhost:9999/a")]
+    // Schemes and whitespace are ignored
+    [InlineData("https://localhost:5111", "https://www.example.com", "https://www.example.com/a", "https://localhost:5111/a")]
+    [InlineData(" example.com ", " www.example.com ", "https://www.example.com/a", "https://example.com/a")]
+    [InlineData("https://example.com", "www.example.com", "/a", "https://example.com/a")]
     // Without a primary domain there is nothing to rewrite to
     [InlineData(null, "localhost", "https://localhost/a", null)]
     public void GetNormalizedUri_equivalents_with_ports(string primaryDomain, string equivalent, string url, string expectedNormalizedUrl)
     {
         Assert.Equal(expectedNormalizedUrl, url.GetNormalizedUri(primaryDomain, [equivalent], null)?.ToString());
+    }
+
+    [Theory]
+    [InlineData("https://example.com/CAF\u00c9")]
+    [InlineData("https://example.com/caf\u00e9")]
+    [InlineData("https://example.com/CAF%C3%89")]
+    [InlineData("https://example.com/caf%c3%a9")]
+    public void GetNormalizedUri_ignores_case_and_encoding_of_non_ascii_characters(string url)
+    {
+        Assert.Equal("https://example.com/caf\u00e9", url.GetNormalizedUri(null, null, null)?.ToString());
+    }
+
+    [Theory]
+    [InlineData("https://example.com/a%2Fb%3Fc%23d%25e%20f", "https://example.com/a%2fb%3fc%23d%25e%20f")]
+    [InlineData("https://example.com/a%20", "https://example.com/a%20")]
+    public void GetNormalizedUri_keeps_reserved_characters_encoded(string url, string expectedNormalizedUrl)
+    {
+        Assert.Equal(expectedNormalizedUrl, url.GetNormalizedUri(null, null, null)?.AbsoluteUri, ignoreCase: true);
+    }
+
+    [Theory]
+    [InlineData("example.com", true)]
+    [InlineData("example.com:80", true)]
+    [InlineData("example.com:443", true)]
+    [InlineData("https://example.com/", true)]
+    [InlineData("example.com:8080", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsOnDomain_ignores_default_ports_and_schemes(string domain, bool expected)
+    {
+        Assert.Equal(expected, new Uri("https://example.com/a").IsOnDomain(domain));
     }
 
     [Theory]

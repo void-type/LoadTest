@@ -38,7 +38,7 @@ public class PageArchiveOptions : ICommandParameterSet, ICrawlOptions
 
     [Option("domain", Description = "Primary domain to archive. Defaults to the domain of the path if it's a URL.", ValueName = "example.com")]
     [HasDefaultValue]
-    public string? PrimaryDomain { get => field ?? UriHelpers.GetDomain(SitemapUrl); init; }
+    public string? PrimaryDomain { get => string.IsNullOrWhiteSpace(field) ? UriHelpers.GetDomain(SitemapUrl) : field; init; }
 
     [Option("domain-alts", Description = "Primary domain equivalents.", ValueName = "www.example.com")]
     [HasDefaultValue]

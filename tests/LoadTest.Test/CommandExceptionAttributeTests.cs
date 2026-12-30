@@ -8,12 +8,12 @@ using System.Runtime.CompilerServices;
 
 public class CommandExceptionAttributeTests
 {
-    private static ValueTask<int> RunAsync(Func<ValueTask<int>> command)
+    private static ValueTask<int> RunAsync(Func<ValueTask<int>> command, params CommandOption[] options)
     {
         // The context requires a descriptor, but the filter doesn't use it.
         var descriptor = (CommandDescriptor)RuntimeHelpers.GetUninitializedObject(typeof(CommandDescriptor));
 
-        return new CommandExceptionAttribute().OnCommandExecutionAsync(new(descriptor, ParsedCommandLine.Empty, new object()), _ => command());
+        return new CommandExceptionAttribute().OnCommandExecutionAsync(new(descriptor, new ParsedCommandLine(options, [], []), new object()), _ => command());
     }
 
     [Fact]
@@ -22,10 +22,28 @@ public class CommandExceptionAttributeTests
         Assert.Equal(1, await RunAsync(() => throw new OperationCanceledException()));
     }
 
-    [Fact]
-    public async Task Failed_command_exits_with_1()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_command_exits_with_1_and_only_shows_the_stack_trace_when_verbose(bool isVerbose)
     {
-        Assert.Equal(1, await RunAsync(() => throw new InvalidOperationException("Failed.")));
+        var verbose = new CommandOptionDescriptor(typeof(bool), "verbose", ['v'], "", CoconaDefaultValue.None, null, CommandOptionFlags.None, []);
+        CommandOption[] options = isVerbose ? [new(verbose, "true", 0)] : [];
+        var originalError = Console.Error;
+        using var error = new StringWriter();
+        Console.SetError(error);
+
+        try
+        {
+            Assert.Equal(1, await RunAsync(() => throw new InvalidOperationException("Failed."), options));
+        }
+        finally
+        {
+            Console.SetError(originalError);
+        }
+
+        Assert.Contains("Failed.", error.ToString());
+        Assert.Equal(isVerbose, error.ToString().Contains("   at "));
     }
 
     [Fact]

@@ -96,6 +96,7 @@ See `vt-loadtest -h` for more.
 - `--resources` requests each resource once for the whole site, including every image in a `srcset`. `load` skips `srcset`, because a browser only requests one of its images. With `--browser`, it also covers images the browser lazy loads.
 - `--browser` runs third-party scripts, so visits may show up in analytics.
 - Page URLs are lowercased and query strings are removed, so variants like `?page=2` aren't warmed.
+- Trailing slashes are removed too. If `/docs/` has relative links and the server doesn't redirect `/docs` to it, the spider looks for them in the parent folder and may report 404s.
 - Only the servers or CDN locations that answer the requests are warmed.
 
 For a quick warm-up without spidering, `load --seconds 0` also requests each URL once.
