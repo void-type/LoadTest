@@ -1,6 +1,7 @@
 ﻿using LoadTest.Helpers;
 using LoadTest.Models;
 using PuppeteerSharp;
+using System.Diagnostics;
 
 namespace LoadTest.Services;
 
@@ -10,14 +11,14 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
     private IBrowser? _browser;
     private bool _disposedValue;
 
-    public async Task<HtmlContentRetrieverResult> GetContentAsync(PageArchiveOptions config, Uri uri, CancellationToken cancellationToken)
+    public async Task<HtmlContentRetrieverResult> GetContentAsync(ICrawlOptions config, Uri uri, CancellationToken cancellationToken)
     {
         return config.UseBrowser ?
             await GetBrowserContentAsync(config, uri, cancellationToken) :
             await GetServerContentAsync(config, uri, cancellationToken);
     }
 
-    private async Task<HtmlContentRetrieverResult> GetBrowserContentAsync(PageArchiveOptions config, Uri uri, CancellationToken cancellationToken)
+    private async Task<HtmlContentRetrieverResult> GetBrowserContentAsync(ICrawlOptions config, Uri uri, CancellationToken cancellationToken)
     {
         var result = new HtmlContentRetrieverResult();
 
@@ -42,10 +43,12 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
                 await page.SetExtraHttpHeadersAsync(extraHeaders);
             }
 
+            var stopwatch = Stopwatch.StartNew();
             var response = await page.GoToAsync(uri.OriginalString);
+            result.Duration = stopwatch.Elapsed;
 
             var isSuccess = response.IsSuccessStatusCode();
-            var isHtml = response.Headers["content-type"]?.Contains("text/html", StringComparison.OrdinalIgnoreCase) ?? false;
+            var isHtml = config.IgnoreContentType || (response.Headers.GetValueOrDefault("content-type")?.Contains("text/html", StringComparison.OrdinalIgnoreCase) ?? false);
 
             if (config.IsVerbose)
             {
@@ -58,20 +61,21 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
             // Alternatively, you could listen for JavaScript event if you can make the app emit one when it's done with initial rendering.
             await Task.Delay(100, cancellationToken);
 
+            result.ResponseUrl = new Uri(response.Url);
             result.FinalUrl = response.Url.GetNormalizedUri(config.PrimaryDomain, config.PrimaryDomainEquivalents, uri.ToString());
             result.StatusCode = (int)response.Status;
-            result.IsRetrieveError = !(isHtml && isSuccess);
+            result.IsRetrieveError = !isSuccess || (config.IsHtmlRequired && !isHtml);
 
             if (result.IsRetrieveError)
             {
                 Console.WriteLine($"Failed to retrieve HTML content for {uri.OriginalString}. StatusCode: {response.Status}, IsHtml: {isHtml}");
             }
-            else
+            else if (isHtml)
             {
                 result.HtmlContent = await page.GetContentAsync();
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             result.IsRetrieveError = true;
             return result;
@@ -85,7 +89,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
         return result;
     }
 
-    private async Task<HtmlContentRetrieverResult> GetServerContentAsync(PageArchiveOptions config, Uri uri, CancellationToken cancellationToken)
+    private async Task<HtmlContentRetrieverResult> GetServerContentAsync(ICrawlOptions config, Uri uri, CancellationToken cancellationToken)
     {
         var result = new HtmlContentRetrieverResult();
 
@@ -95,31 +99,34 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
 
             HttpRequestHelper.ApplyHeaders(request, config.CustomHeaders, config.UserAgent);
 
-            var response = await httpClient.SendAsync(request, cancellationToken);
+            var stopwatch = Stopwatch.StartNew();
+            using var response = await httpClient.SendAsync(request, cancellationToken);
+            result.Duration = stopwatch.Elapsed;
 
             var isSuccess = response.IsSuccessStatusCode();
-            var isHtml = response.Content.Headers.ContentType?.MediaType?.Equals("text/html", StringComparison.OrdinalIgnoreCase) ?? false;
+            var isHtml = config.IgnoreContentType || (response.Content.Headers.ContentType?.MediaType?.Equals("text/html", StringComparison.OrdinalIgnoreCase) ?? false);
 
             if (config.IsVerbose)
             {
                 Console.WriteLine($"{response.StatusCode} {uri.OriginalString} - IsHtml: {isHtml}");
             }
 
+            result.ResponseUrl = response.RequestMessage?.RequestUri;
             result.FinalUrl = response.RequestMessage?.RequestUri?.OriginalString
                 .GetNormalizedUri(config.PrimaryDomain, config.PrimaryDomainEquivalents, uri.ToString());
             result.StatusCode = (int)response.StatusCode;
-            result.IsRetrieveError = !(isHtml && isSuccess);
+            result.IsRetrieveError = !isSuccess || (config.IsHtmlRequired && !isHtml);
 
             if (result.IsRetrieveError)
             {
                 Console.WriteLine($"Failed to retrieve HTML content for {uri.OriginalString}. StatusCode: {response.StatusCode}, IsHtml: {isHtml}");
             }
-            else
+            else if (isHtml)
             {
                 result.HtmlContent = await response.Content.ReadAsStringAsync(cancellationToken);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             result.IsRetrieveError = true;
             return result;
@@ -133,7 +140,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
         return result;
     }
 
-    private async Task<IBrowser> EnsureBrowserAsync(PageArchiveOptions config, CancellationToken cancellationToken)
+    private async Task<IBrowser> EnsureBrowserAsync(ICrawlOptions config, CancellationToken cancellationToken)
     {
         if (_browser is not null)
         {
@@ -152,7 +159,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
         }
     }
 
-    private static async Task<IBrowser> CreateBrowserAsync(PageArchiveOptions config)
+    private static async Task<IBrowser> CreateBrowserAsync(ICrawlOptions config)
     {
         var browserFetcher = new BrowserFetcher();
         await browserFetcher.DownloadAsync();

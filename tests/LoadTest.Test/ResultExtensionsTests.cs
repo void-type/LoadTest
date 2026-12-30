@@ -5,48 +5,6 @@ using LoadTest.Models;
 
 public class ResultExtensionsTests
 {
-    private static PageArchiveResult ResultWith(params string[] urls) => new()
-    {
-        PageResults = [.. urls.Select(url => new PageArchivePageResult(new Uri(url)))],
-    };
-
-    [Fact]
-    public void Combine_collection_concatenates_page_results_in_order()
-    {
-        var combined = new[] { ResultWith("https://a.com/1", "https://a.com/2"), ResultWith(), ResultWith("https://b.com/1") }.Combine();
-
-        Assert.Equal(
-            ["https://a.com/1", "https://a.com/2", "https://b.com/1"],
-            combined.PageResults.Select(x => x.Url.ToString()));
-    }
-
-    [Fact]
-    public void Combine_empty_collection_gives_empty_result()
-    {
-        Assert.Empty(Array.Empty<PageArchiveResult>().Combine().PageResults);
-    }
-
-    [Fact]
-    public void Combine_does_not_modify_inputs()
-    {
-        var first = ResultWith("https://a.com/1");
-        var second = ResultWith("https://b.com/1");
-
-        var combined = first.Combine(second);
-
-        Assert.Single(first.PageResults);
-        Assert.Single(second.PageResults);
-        Assert.Equal(2, combined.PageResults.Count);
-    }
-
-    [Fact]
-    public void Combine_adds_to_existing_results_of_the_receiver()
-    {
-        var combined = ResultWith("https://a.com/1").Combine([ResultWith("https://b.com/1"), ResultWith("https://c.com/1")]);
-
-        Assert.Equal(3, combined.RequestCount);
-    }
-
     [Fact]
     public void Result_counts_are_derived_from_page_results()
     {

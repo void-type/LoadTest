@@ -41,7 +41,7 @@ public sealed class PageArchiverPauseTests : IDisposable
 
         var httpClient = _handler.CreateClient();
         _retriever = new HtmlContentRetriever(httpClient);
-        _archiver = new PageArchiver(new UrlsRetriever(httpClient), _retriever);
+        _archiver = new PageArchiver(new SiteCrawler(new UrlsRetriever(httpClient)), _retriever);
     }
 
     public void Dispose()

@@ -2,7 +2,7 @@
 
 namespace LoadTest.Models;
 
-public class PageArchiveOptions : ICommandParameterSet
+public class PageArchiveOptions : ICommandParameterSet, ICrawlOptions
 {
     [Option("path", ['p'], Description = "URL to a sitemap (.xml or .xml.gz), a root domain whose robots.txt lists sitemaps, or file path to a URL list. If file path ends in \".xml\" or \".gz\", file is assumed a local copy of a sitemap.", ValueName = "path")]
     public string SitemapUrl { get; init; } = string.Empty;
@@ -44,7 +44,7 @@ public class PageArchiveOptions : ICommandParameterSet
     [Option("cross-domain", Description = "Scan cross domain redirects. Note that spider link finding is still limited to only the primary domain.")]
     public bool ScanCrossDomainRedirects { get; init; }
 
-    [Option("ignore-content-type", Description = "Ignore the Content-Type header when archiving. Otherwise only text/html is saved.")]
+    [Option("ignore-content-type", Description = "Ignore the Content-Type header and archive every successful response as HTML. Only suits text content, not PDFs or images. Otherwise only text/html is saved.")]
     public bool IgnoreContentType { get; init; }
 
     [Option("content-search-include", Description = "Only search content within this CSS selector. For example, body or main. Whole document is saved by default.", ValueName = "main-content")]
@@ -63,6 +63,9 @@ public class PageArchiveOptions : ICommandParameterSet
     [HasDefaultValue]
     public bool OnlySaveIfTermFound { get; init; }
 
+    [Option("no-save", Description = "Don't save page content. Search terms are still searched for, and results are still output to the CSV. Overrides --only-save-if-term-found.")]
+    public bool IsSaveDisabled { get; init; }
+
     [Option("user-agent", Description = "User-Agent to use for requests.", ValueName = "user-agent")]
     [HasDefaultValue]
     public string? UserAgent { get; init; }
@@ -70,4 +73,6 @@ public class PageArchiveOptions : ICommandParameterSet
     [Option("header", Description = "Custom headers to include in requests. Format: \"Key: Value\".", ValueName = "header")]
     [HasDefaultValue]
     public List<string>? CustomHeaders { get; init; }
+
+    bool ICrawlOptions.IsHtmlRequired => true;
 }

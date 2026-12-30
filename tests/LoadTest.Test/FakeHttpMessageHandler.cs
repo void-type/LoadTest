@@ -36,6 +36,16 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     public FakeHttpMessageHandler AddHtml(string url, string html) =>
         Add(url, () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(html, System.Text.Encoding.UTF8, "text/html") });
 
+    /// <summary>
+    /// Responds as if redirects were already followed to <paramref name="finalUrl"/>.
+    /// </summary>
+    public FakeHttpMessageHandler AddRedirectedHtml(string url, string finalUrl, string html) =>
+        Add(url, () => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            RequestMessage = new HttpRequestMessage(HttpMethod.Get, finalUrl),
+            Content = new StringContent(html, System.Text.Encoding.UTF8, "text/html"),
+        });
+
     public FakeHttpMessageHandler Add(string url, byte[] content) =>
         Add(url, () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) });
 
