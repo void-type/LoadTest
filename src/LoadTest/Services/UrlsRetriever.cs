@@ -26,7 +26,7 @@ public class UrlsRetriever(HttpClient httpClient)
             ? await GetUrlsFromUrlListFileAsync(path, cancellationToken)
             : await GetUrlsFromSitemapUrlAsync(path, new(customHeaders, userAgent, trustedDomains), onSitemapError, cancellationToken);
 
-        Console.WriteLine($"Found {urls.Length} URLs.");
+        Output.WriteLine($"Found {OutputFormat.Count(urls.Length, "URL")}.");
 
         return urls;
     }
@@ -47,18 +47,18 @@ public class UrlsRetriever(HttpClient httpClient)
 
         if (urls.Length == 0)
         {
-            Console.WriteLine("No URLs found. Exiting.");
+            Output.WriteLine("No URLs found. Exiting.");
             return;
         }
 
-        Console.WriteLine($"Writing URLs to {outputPath}.");
+        Output.WriteLine($"Writing URLs to {outputPath}.");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
         await File.WriteAllLinesAsync(outputPath, urls, cancellationToken);
     }
 
     private static async Task<string[]> GetUrlsFromUrlListFileAsync(string filePath, CancellationToken cancellationToken)
     {
-        Console.WriteLine("Getting URLs from file.");
+        Output.WriteLine("Getting URLs from file.");
         return (await File.ReadAllLinesAsync(filePath, cancellationToken))
             .Distinct()
             .ToArray();
@@ -66,7 +66,7 @@ public class UrlsRetriever(HttpClient httpClient)
 
     private async Task<string[]> GetUrlsFromSitemapUrlAsync(string sitemapUrl, HeaderOptions headers, Action? onSitemapError, CancellationToken cancellationToken)
     {
-        Console.WriteLine("Getting URLs from sitemap.");
+        Output.WriteLine("Getting URLs from sitemap.");
 
         var sitemapUrls = await GetSitemapUrlsFromRobotsAsync(sitemapUrl, headers, cancellationToken) ?? [sitemapUrl];
 
@@ -98,7 +98,7 @@ public class UrlsRetriever(HttpClient httpClient)
 
         var defaultSitemapUrl = new Uri(robotsUri, "/sitemap.xml").ToString();
 
-        Console.WriteLine($"Looking for sitemaps in {robotsUri}.");
+        Output.WriteLine($"Looking for sitemaps in {robotsUri}.");
 
         try
         {
@@ -107,7 +107,7 @@ public class UrlsRetriever(HttpClient httpClient)
 
             if (sitemapUrls.Length == 0)
             {
-                Console.WriteLine($"No sitemaps found in {robotsUri}. Trying {defaultSitemapUrl}.");
+                Output.WriteLine($"No sitemaps found in {robotsUri}. Trying {defaultSitemapUrl}.");
 
                 return [defaultSitemapUrl];
             }
@@ -116,19 +116,19 @@ public class UrlsRetriever(HttpClient httpClient)
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            Console.WriteLine($"Timed out retrieving robots.txt at {robotsUri}. Trying {defaultSitemapUrl}.");
+            Output.WriteLine($"Timed out retrieving robots.txt at {robotsUri}. Trying {defaultSitemapUrl}.");
 
             return [defaultSitemapUrl];
         }
         catch (HttpRequestException ex)
         {
-            Console.WriteLine($"Error retrieving robots.txt at {robotsUri} (Status Code: {ex.StatusCode}). Trying {defaultSitemapUrl}.");
+            Output.WriteLine($"Error retrieving robots.txt at {robotsUri} ({OutputFormat.RequestError(ex)}). Trying {defaultSitemapUrl}.");
 
             return [defaultSitemapUrl];
         }
         catch (InvalidDataException ex)
         {
-            Console.WriteLine($"Error reading robots.txt at {robotsUri} (Exception: {ex.Message}). Trying {defaultSitemapUrl}.");
+            Output.WriteLine($"Error reading robots.txt at {robotsUri} (Exception: {ex.Message}). Trying {defaultSitemapUrl}.");
 
             return [defaultSitemapUrl];
         }
@@ -179,12 +179,12 @@ public class UrlsRetriever(HttpClient httpClient)
                 // Also keeps a remote sitemap from reading local or network files.
                 if (UriHelpers.GetDomain(childSitemapUrl) is null)
                 {
-                    Console.WriteLine($"Skipping child sitemap at {childSitemapUrl} because it isn't an HTTP(S) URL.");
+                    Output.WriteLine($"Skipping child sitemap at {childSitemapUrl} because it isn't an HTTP(S) URL.");
                     onSitemapError?.Invoke();
                     continue;
                 }
 
-                Console.WriteLine($"Following child sitemap at {childSitemapUrl}.");
+                Output.WriteLine($"Following child sitemap at {childSitemapUrl}.");
                 urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(childSitemapUrl, headers, visitedSitemapUrls, onSitemapError, cancellationToken));
             }
 
@@ -192,21 +192,21 @@ public class UrlsRetriever(HttpClient httpClient)
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            Console.WriteLine($"Timed out retrieving sitemap at {sitemapUrl}.");
+            Output.WriteLine($"Timed out retrieving sitemap at {sitemapUrl}.");
             onSitemapError?.Invoke();
 
             return [];
         }
         catch (HttpRequestException ex)
         {
-            Console.WriteLine($"Error retrieving sitemap at {sitemapUrl} (Status Code: {ex.StatusCode}).");
+            Output.WriteLine($"Error retrieving sitemap at {sitemapUrl} ({OutputFormat.RequestError(ex)}).");
             onSitemapError?.Invoke();
 
             return [];
         }
         catch (Exception ex) when (ex is XmlException or InvalidDataException)
         {
-            Console.WriteLine($"Error reading sitemap at {sitemapUrl} (Exception: {ex.Message}).");
+            Output.WriteLine($"Error reading sitemap at {sitemapUrl} (Exception: {ex.Message}).");
             onSitemapError?.Invoke();
 
             return [];

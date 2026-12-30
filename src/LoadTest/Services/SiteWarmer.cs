@@ -30,16 +30,16 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
             return false;
         }
 
-        Console.WriteLine($"{sitemapErrorCount} sitemap errors");
+        Output.WriteLine($"{OutputFormat.Count(sitemapErrorCount, "sitemap error")}");
 
         var pageErrorCount = pages.Count(x => x.IsError);
-        Console.WriteLine($"{pageErrorCount} page errors");
+        Output.WriteLine($"{OutputFormat.Count(pageErrorCount, "page error")}");
 
         var resourceErrorCount = pages.Sum(x => x.ResourceErrorCount);
 
         if (options.IncludeResources)
         {
-            Console.WriteLine($"{pages.Sum(x => x.ResourceRequestCount)} resource requests, {resourceErrorCount} resource errors");
+            Output.WriteLine($"{OutputFormat.Count(pages.Sum(x => x.ResourceRequestCount), "resource request")}, {OutputFormat.Count(resourceErrorCount, "resource error")}");
         }
 
         var slowestPages = pages
@@ -50,11 +50,11 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
 
         if (slowestPages.Length > 0)
         {
-            Console.WriteLine("Slowest pages:");
+            Output.WriteLine("Slowest pages:");
 
             foreach (var page in slowestPages)
             {
-                Console.WriteLine($"  {page.Duration!.Value.TotalMilliseconds:F0} ms {page.Url}");
+                Output.WriteLine($"  {page.Duration!.Value.TotalMilliseconds:F0} ms {page.Url}");
             }
         }
 
@@ -109,7 +109,7 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error warming {uri}: {ex.Message}");
+            Output.WriteLine($"Error warming {uri}: {ex.Message}");
             pageResult.IsError = true;
         }
 
@@ -128,11 +128,11 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
 
             if (!isSuccess)
             {
-                Console.WriteLine($"Failed to retrieve resource {resourceUri} found on {foundAt}. StatusCode: {response.StatusCode}");
+                Output.WriteLine($"Failed to retrieve resource {resourceUri} found on {foundAt}. StatusCode: {OutputFormat.StatusCode(response.StatusCode)}");
             }
             else if (options.IsVerbose)
             {
-                Console.WriteLine($"{response.StatusCode} {resourceUri}");
+                Output.WriteLine($"{OutputFormat.StatusCode(response.StatusCode)} {resourceUri}");
             }
 
             return isSuccess;
@@ -143,7 +143,7 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error requesting resource {resourceUri} found on {foundAt}: {ex.Message}");
+            Output.WriteLine($"Error requesting resource {resourceUri} found on {foundAt}: {ex.Message}");
             return false;
         }
     }

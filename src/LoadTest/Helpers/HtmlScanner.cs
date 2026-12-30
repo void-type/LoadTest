@@ -158,7 +158,7 @@ public static partial class HtmlScanner
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error scanning HTML content for {pageUrl}: {ex.Message}");
+            Output.WriteLine($"Error scanning HTML content for {pageUrl}: {ex.Message}");
             pageResult.IsScanError = true;
         }
 

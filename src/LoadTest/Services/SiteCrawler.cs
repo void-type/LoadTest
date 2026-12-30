@@ -43,13 +43,13 @@ public class SiteCrawler(UrlsRetriever urlsRetriever)
 
         if (uris.Length == 0)
         {
-            Console.WriteLine("No URLs found. Exiting.");
+            Output.WriteLine("No URLs found. Exiting.");
             return null;
         }
 
         if (options.IsSpiderEnabled && !Array.Exists(uris, x => x.IsOnDomain(options.PrimaryDomain)))
         {
-            Console.WriteLine($"None of the URLs are on {options.PrimaryDomain}, so the spider may not find links. Check --domain and --domain-alts.");
+            Output.WriteLine($"None of the URLs are on {options.PrimaryDomain}, so the spider may not find links. Check --domain and --domain-alts.");
         }
 
         var ownsController = run is null;
@@ -57,7 +57,7 @@ public class SiteCrawler(UrlsRetriever urlsRetriever)
 
         await using var keyListener = ownsController ? KeyListener.Start(run) : null;
 
-        Console.WriteLine($"{startMessage} {KeyListener.GetHint(keyListener)}");
+        Output.WriteLine($"{startMessage} {KeyListener.GetHint(keyListener)}");
         var startTime = run.GetTimestamp();
 
         var pageResults = new List<TPage>();
@@ -65,63 +65,70 @@ public class SiteCrawler(UrlsRetriever urlsRetriever)
         var spiderLinksCount = 0;
         var passes = 0;
 
-        do
+        var progress = new ProgressTracker(run, startTime, totalPages: uris.Length);
+
+        await using (ProgressReporter.Start(progress))
         {
-            passes++;
+            do
+            {
+                passes++;
 
-            var isSpiderPass = passes > 1;
+                var isSpiderPass = passes > 1;
 
-            var tasks = Enumerable
-                .Range(0, options.ThreadCount)
-                .Select(i => StartThreadAsync(i, uris, options, visitPageAsync, isSpiderPass, run, cancellationToken))
-                .ToArray();
+                var tasks = Enumerable
+                    .Range(0, options.ThreadCount)
+                    .Select(i => StartThreadAsync(i, uris, options, visitPageAsync, isSpiderPass, run, progress, cancellationToken))
+                    .ToArray();
 
-            var passResults = (await Task.WhenAll(tasks)).SelectMany(x => x).ToArray();
+                var passResults = (await Task.WhenAll(tasks)).SelectMany(x => x).ToArray();
 
-            pageResults.AddRange(passResults);
+                pageResults.AddRange(passResults);
 
-            uris = passResults
-                .SelectMany(x => x.SpiderLinks)
-                .Where(x => PathIsNotExcluded(options, x) && knownUrls.Add(x.ToString()))
-                .ToArray();
+                uris = passResults
+                    .SelectMany(x => x.SpiderLinks)
+                    .Where(x => PathIsNotExcluded(options, x) && knownUrls.Add(x.ToString()))
+                    .ToArray();
 
-            spiderLinksCount += uris.Length;
+                spiderLinksCount += uris.Length;
+                progress.AddToTotal(uris.Length);
 
-        } while (uris.Length > 0 && !cancellationToken.IsCancellationRequested && !run.IsQuitRequested);
+            } while (uris.Length > 0 && !cancellationToken.IsCancellationRequested && !run.IsQuitRequested);
+        }
 
         if (cancellationToken.IsCancellationRequested)
         {
-            Console.WriteLine("Cancelled.");
+            Output.WriteLine("Cancelled.");
         }
         else if (run.IsQuitRequested)
         {
-            Console.WriteLine("Stopped.");
+            Output.WriteLine("Stopped.");
         }
         else
         {
-            Console.WriteLine("Finished.");
+            Output.WriteLine("Finished.");
         }
 
         var elapsedTime = run.GetActiveElapsed(startTime);
         var safeSeconds = Math.Max(elapsedTime.TotalSeconds, 1);
 
-        Console.WriteLine($"{pageResults.Count} pages in {elapsedTime} = {pageResults.Count / safeSeconds:F2} PPS");
+        Output.WriteLine($"{OutputFormat.Count(pageResults.Count, "page")} in {OutputFormat.Duration(elapsedTime)} = {pageResults.Count / safeSeconds:F2} PPS");
 
         if (run.PausedTime > TimeSpan.Zero)
         {
-            Console.WriteLine($"Time spent paused ({run.PausedTime}) is not counted.");
+            Output.WriteLine($"Time spent paused ({OutputFormat.Duration(run.PausedTime)}) is not counted.");
         }
 
         if (options.IsSpiderEnabled)
         {
-            Console.WriteLine($"Spider found {spiderLinksCount} pages that weren't in the original list. Took {passes} passes.");
+            Output.WriteLine($"Spider found {OutputFormat.Count(spiderLinksCount, "page")} not in the original list. Took {OutputFormat.Count(passes, "pass", "passes")}.");
         }
 
         return pageResults;
     }
 
     private static async Task<List<TPage>> StartThreadAsync<TPage>(int threadNumber, Uri[] urls, ICrawlOptions options,
-        Func<Uri, bool, CancellationToken, Task<TPage>> visitPageAsync, bool isSpiderPass, RunController run, CancellationToken cancellationToken)
+        Func<Uri, bool, CancellationToken, Task<TPage>> visitPageAsync, bool isSpiderPass, RunController run, ProgressTracker progress, CancellationToken cancellationToken)
+        where TPage : ICrawlPageResult
     {
         (var initialUrlIndex, var stopUrlIndex) = ThreadHelpers.GetBlockStartAndEnd(threadNumber, options.ThreadCount, urls.Length);
 
@@ -149,7 +156,10 @@ public class SiteCrawler(UrlsRetriever urlsRetriever)
                 break;
             }
 
-            threadResults.Add(await visitPageAsync(urls[urlIndex], isSpiderPass, cancellationToken));
+            var pageResult = await visitPageAsync(urls[urlIndex], isSpiderPass, cancellationToken);
+            threadResults.Add(pageResult);
+            progress.AddErrors(pageResult.ErrorCount);
+            progress.PageFinished();
 
             if (urlIndex == stopUrlIndex)
             {
@@ -174,7 +184,7 @@ public class SiteCrawler(UrlsRetriever urlsRetriever)
 
         if (options.IsVerbose)
         {
-            Console.WriteLine($"Thread {threadNumber} ending.");
+            Output.WriteLine($"Thread {threadNumber} ending.");
         }
 
         return threadResults;

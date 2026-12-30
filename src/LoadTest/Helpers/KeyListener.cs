@@ -5,7 +5,7 @@
 /// </summary>
 public sealed class KeyListener : IAsyncDisposable
 {
-    private const string KeyHint = "Press 'p' to pause, 'r' to resume, 'q' to stop and show results, or Ctrl+C to cancel.";
+    private const string KeyHint = "Press 'p' to pause, 'q' to stop and show results, or Ctrl+C to cancel.";
     private const string CancelHint = "Press Ctrl+C to stop.";
 
     private readonly CancellationTokenSource _cts = new();
@@ -65,7 +65,7 @@ public sealed class KeyListener : IAsyncDisposable
 
                     if (message is not null)
                     {
-                        Console.WriteLine(message);
+                        Output.WriteLine(message);
                     }
                 }
             }
