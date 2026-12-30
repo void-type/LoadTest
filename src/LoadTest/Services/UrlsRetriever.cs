@@ -57,10 +57,11 @@ public class UrlsRetriever(HttpClient httpClient)
         var sitemapUrls = await GetSitemapUrlsFromRobotsAsync(sitemapUrl, customHeaders, userAgent, cancellationToken) ?? [sitemapUrl];
 
         var urls = new List<string>();
+        var visitedSitemapUrls = new HashSet<string>();
 
         foreach (var url in sitemapUrls)
         {
-            urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(url, customHeaders, userAgent, onSitemapError, cancellationToken));
+            urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(url, customHeaders, userAgent, visitedSitemapUrls, onSitemapError, cancellationToken));
         }
 
         return urls
@@ -113,8 +114,14 @@ public class UrlsRetriever(HttpClient httpClient)
         }
     }
 
-    private async Task<List<string>> GetUrlsFromSitemapRecursiveAsync(string sitemapUrl, List<string>? customHeaders, string? userAgent, Action? onSitemapError, CancellationToken cancellationToken)
+    private async Task<List<string>> GetUrlsFromSitemapRecursiveAsync(string sitemapUrl, List<string>? customHeaders, string? userAgent, HashSet<string> visitedSitemapUrls, Action? onSitemapError, CancellationToken cancellationToken)
     {
+        // Sitemaps can list each other, or themselves.
+        if (!visitedSitemapUrls.Add(sitemapUrl))
+        {
+            return [];
+        }
+
         try
         {
             var xml = await GetSitemapXmlAsync(sitemapUrl, customHeaders, userAgent, cancellationToken);
@@ -149,7 +156,7 @@ public class UrlsRetriever(HttpClient httpClient)
             foreach (var childSitemapUrl in childSitemapUrls)
             {
                 Console.WriteLine($"Following child sitemap at {childSitemapUrl}.");
-                urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(childSitemapUrl, customHeaders, userAgent, onSitemapError, cancellationToken));
+                urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(childSitemapUrl, customHeaders, userAgent, visitedSitemapUrls, onSitemapError, cancellationToken));
             }
 
             return urls;
