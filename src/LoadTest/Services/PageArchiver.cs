@@ -55,7 +55,7 @@ public class PageArchiver(SiteCrawler siteCrawler, HtmlContentRetriever htmlCont
                 // We can assume they are both normalized, so we don't need to ignore casing.
                 pageResult.FinalUrl = page.FinalUrl;
                 pageResult.IsRedirected = uri != pageResult.FinalUrl;
-                pageResult.IsCrossDomainRedirect = pageResult.FinalUrl.Host != uri.Host;
+                pageResult.IsCrossDomainRedirect = pageResult.FinalUrl.IsCrossDomainRedirect(uri, options.PrimaryDomain);
             }
 
             pageResult.IsRetrieveError = page.IsRetrieveError;

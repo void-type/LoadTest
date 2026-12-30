@@ -288,6 +288,17 @@ public sealed class SiteWarmerTests : IDisposable
     }
 
     [Fact]
+    public async Task Spiders_pages_redirected_to_the_primary_domain()
+    {
+        SetUrls("https://example.com/a");
+        _handler.AddRedirectedHtml("https://example.com/a", "https://www.example.com/a", "<html><body><a href=\"/b\">b</a></body></html>");
+        _handler.AddHtml("https://www.example.com/b", "<html></html>");
+
+        Assert.True(await WarmAsync(new() { SitemapUrl = _urlsPath, IsSpiderEnabled = true, PrimaryDomain = "www.example.com" }));
+        Assert.Contains("https://www.example.com/b", RequestedUrls());
+    }
+
+    [Fact]
     public async Task Sends_custom_headers_with_pages_and_resources()
     {
         SetUrls("https://example.com/a");

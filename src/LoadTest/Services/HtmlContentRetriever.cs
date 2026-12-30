@@ -44,7 +44,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
             }
 
             var stopwatch = Stopwatch.StartNew();
-            var response = await page.GoToAsync(uri.OriginalString);
+            var response = await page.GoToAsync(uri.OriginalString).WaitAsync(cancellationToken);
             result.Duration = stopwatch.Elapsed;
 
             var isSuccess = response.IsSuccessStatusCode();

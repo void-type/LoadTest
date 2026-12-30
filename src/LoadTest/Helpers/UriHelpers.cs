@@ -24,6 +24,14 @@ public static class UriHelpers
         return uri.Host.EqualsIgnoreCase(host) && (port is null || port == uri.Port);
     }
 
+    /// <summary>
+    /// Checks if a redirect left the site. Redirects to the primary domain are still on the site.
+    /// </summary>
+    public static bool IsCrossDomainRedirect(this Uri finalUri, Uri requestedUri, string? primaryDomain)
+    {
+        return finalUri.Host != requestedUri.Host && !finalUri.IsOnDomain(primaryDomain);
+    }
+
     private static (string? Host, int? Port) SplitDomain(string? domain)
     {
         domain = RemoveScheme(domain);

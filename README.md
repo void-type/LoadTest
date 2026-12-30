@@ -83,7 +83,7 @@ See `vt-loadtest -h` for more.
 ### Domains
 
 - `--domain` defaults to the domain of `--path` when it's a URL. `--spider` needs it when `--path` is a file.
-- The spider only follows links on `--domain`. If the site redirects from `example.com` to `www.example.com`, use `--domain www.example.com`.
+- The spider only follows links on `--domain`. If the site redirects from `example.com` to `www.example.com`, use `--domain www.example.com --domain-alts example.com`.
 - URLs on `--domain-alts` are rewritten to `--domain`.
 - Domains can include a port, such as `localhost:5111`. Without one, any port matches.
 
@@ -92,7 +92,7 @@ See `vt-loadtest -h` for more.
 `warm` requests every page once and saves nothing.
 
 - Logs each failed sitemap, page, or resource, then the slowest pages.
-- Exits with 1 if anything fails, no URLs are found, or it's cancelled.
+- Exits with 1 if anything fails, no URLs are found, or it's cancelled. Stopping with `q` exits with 0 if nothing has failed.
 - `--resources` requests each resource once for the whole site, including every image in a `srcset`. `load` skips `srcset`, because a browser only requests one of its images. With `--browser`, it also covers images the browser lazy loads.
 - `--browser` runs third-party scripts, so visits may show up in analytics.
 - Page URLs are lowercased and query strings are removed, so variants like `?page=2` aren't warmed.
