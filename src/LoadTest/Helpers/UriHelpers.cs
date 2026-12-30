@@ -28,7 +28,7 @@ public static class UriHelpers
             // Relative URL resolution
             if (url.StartsWith('/'))
             {
-                var hostToUse = !string.IsNullOrWhiteSpace(foundAt) ? new Uri(foundAt).Host : primaryDomain;
+                var hostToUse = !string.IsNullOrWhiteSpace(foundAt) ? new Uri(foundAt).Authority : primaryDomain;
 
                 if (!string.IsNullOrWhiteSpace(hostToUse))
                 {

@@ -101,6 +101,26 @@ public sealed class SiteWarmerTests : IDisposable
     }
 
     [Fact]
+    public async Task Timed_out_robots_and_sitemap_fail_without_throwing()
+    {
+        _handler.OnRequest = _ => throw new TaskCanceledException("Timed out.");
+
+        Assert.False(await WarmAsync(new() { SitemapUrl = "https://example.com" }));
+        Assert.Equal(["https://example.com/robots.txt", "https://example.com/sitemap.xml"], RequestedUrls());
+    }
+
+    [Fact]
+    public async Task Spider_keeps_the_port()
+    {
+        SetUrls("https://localhost:5111/a");
+        _handler.AddHtml("https://localhost:5111/a", "<html><body><a href=\"/b\">b</a></body></html>");
+        _handler.AddHtml("https://localhost:5111/b", "<html></html>");
+
+        Assert.True(await WarmAsync(new() { SitemapUrl = _urlsPath, IsSpiderEnabled = true, PrimaryDomain = "localhost" }));
+        Assert.Equal(["https://localhost:5111/a", "https://localhost:5111/b"], RequestedUrls());
+    }
+
+    [Fact]
     public async Task Fails_when_there_are_no_threads()
     {
         SetUrls("https://example.com/a");

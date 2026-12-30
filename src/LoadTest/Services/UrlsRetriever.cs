@@ -99,6 +99,12 @@ public class UrlsRetriever(HttpClient httpClient)
 
             return sitemapUrls;
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            Console.WriteLine($"Timed out retrieving robots.txt at {robotsUri}. Trying {defaultSitemapUrl}.");
+
+            return [defaultSitemapUrl];
+        }
         catch (HttpRequestException ex)
         {
             Console.WriteLine($"Error retrieving robots.txt at {robotsUri} (Status Code: {ex.StatusCode}). Trying {defaultSitemapUrl}.");
@@ -147,6 +153,13 @@ public class UrlsRetriever(HttpClient httpClient)
             }
 
             return urls;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            Console.WriteLine($"Timed out retrieving sitemap at {sitemapUrl}.");
+            onSitemapError?.Invoke();
+
+            return [];
         }
         catch (HttpRequestException ex)
         {
