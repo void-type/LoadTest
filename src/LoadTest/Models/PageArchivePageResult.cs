@@ -1,9 +1,17 @@
-﻿namespace LoadTest.Models;
+﻿using CsvHelper;
+using LoadTest.Csv;
 
-public class PageArchivePageResult(Uri uri) : ICrawlPageResult
+namespace LoadTest.Models;
+
+[CsvRecord]
+public partial class PageArchivePageResult(Uri url) : ICrawlPageResult
 {
-    public Uri Url { get; } = uri;
+    // Without this, the column is named after the constructor parameter.
+    [CsvColumn(nameof(Url))]
+    [CsvConverter(typeof(UriConverter))]
+    public Uri Url { get; } = url;
 
+    [CsvConverter(typeof(UriConverter))]
     public Uri? FinalUrl { get; set; }
 
     public bool IsRedirected { get; set; }
@@ -22,11 +30,14 @@ public class PageArchivePageResult(Uri uri) : ICrawlPageResult
 
     public bool IsScanError { get; set; }
 
+    [CsvConverter(typeof(UriListConverter))]
     public List<Uri> SpiderLinks { get; set; } = [];
 
     public bool WasSearchTermsFound { get; set; }
 
+    [CsvConverter(typeof(StringListConverter))]
     public List<string> SearchTermsFoundInHtml { get; set; } = [];
 
+    [CsvConverter(typeof(StringListConverter))]
     public List<string> SearchTermsFoundInText { get; set; } = [];
 }

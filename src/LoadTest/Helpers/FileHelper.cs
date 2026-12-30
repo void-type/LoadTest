@@ -1,7 +1,5 @@
 ﻿using CsvHelper;
-using LoadTest.Csv;
 using LoadTest.Models;
-using System.Globalization;
 using VoidCore.Model.Text;
 
 namespace LoadTest.Helpers;
@@ -50,10 +48,8 @@ public static class FileHelper
     public static async Task SaveResultsCsvAsync(string csvFilePath, PageArchiveResult jobResult)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(csvFilePath)!);
-        await using var writer = new StreamWriter(csvFilePath);
-        await using var csv = new CsvWriter(writer, CultureInfo.InvariantCulture);
-        csv.Context.TypeConverterCache.AddConverter<List<string>>(new StringListConverter());
-        csv.Context.TypeConverterCache.AddConverter<List<Uri>>(new UriListConverter());
+        var csvOptions = new CsvWriterOptions { Quoting = CsvQuoting.WhenNeededOrWhitespace };
+        await using var csv = CsvWriter.ToFile(csvFilePath, csvOptions);
         await csv.WriteRecordsAsync(jobResult.PageResults);
     }
 }
