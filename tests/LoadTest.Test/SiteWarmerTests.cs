@@ -314,4 +314,33 @@ public sealed class SiteWarmerTests : IDisposable
             Assert.Equal("yes", x.Headers["X-Test"]);
         });
     }
+
+    [Fact]
+    public async Task Spiders_and_warms_resources_of_xhtml_pages()
+    {
+        SetUrls("https://example.com/xhtml");
+        _handler.Add("https://example.com/xhtml", () => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent("<html><body><a href=\"/linked\">x</a><img src=\"/logo.png\"/></body></html>", System.Text.Encoding.UTF8, "application/xhtml+xml"),
+        });
+        _handler.AddHtml("https://example.com/linked", "<html></html>").Add("https://example.com/logo.png", "png");
+
+        Assert.True(await WarmAsync(new() { SitemapUrl = _urlsPath, IsSpiderEnabled = true, IncludeResources = true, PrimaryDomain = "example.com" }));
+        Assert.Equal(["https://example.com/linked", "https://example.com/logo.png", "https://example.com/xhtml"], RequestedUrls());
+    }
+
+    [Fact]
+    public async Task Custom_headers_are_only_sent_to_resources_on_the_requested_site()
+    {
+        SetUrls("https://example.com/old", "https://example.com/page");
+        _handler.AddRedirectedHtml("https://example.com/old", "https://other.com/new", "<html><body><img src=\"/other.png\"></body></html>")
+            .AddHtml("https://example.com/page", "<html><body><img src=\"/logo.png\"><img src=\"http://example.com/clear.png\"><img src=\"https://cdn.com/cdn.png\"></body></html>");
+
+        await WarmAsync(new() { SitemapUrl = _urlsPath, IncludeResources = true, ResourceDomains = ["cdn.com"], CustomHeaders = ["X-Api-Key: secret"] });
+
+        Assert.Equal(
+            ["http://example.com/clear.png", "https://other.com/other.png"],
+            _handler.Requests.Where(x => !x.Headers.ContainsKey("X-Api-Key")).Select(x => x.Url).Order());
+        Assert.Equal(6, _handler.Requests.Count);
+    }
 }

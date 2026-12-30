@@ -23,12 +23,13 @@ public static class FileHelper
 
     public static string GetHtmlFileFolder(PageArchiveOptions config, Uri uri)
     {
-        return Path.Combine(
-            config.OutputPath,
-            "html",
-            uri.Host,
-            string.Concat(uri.Segments[..^1]).TrimStart('/'))
-        .GetSafeFilePath();
+        // Only clean the parts from the URL. The output path is the user's choice and can include "..".
+        var folders = uri.Segments[..^1]
+            .Select(x => x.TrimEnd('/'))
+            .Where(x => x.Length > 0)
+            .Select(x => x.GetSafeFileName());
+
+        return Path.Combine([config.OutputPath, "html", uri.Host.GetSafeFileName(), .. folders]);
     }
 
     public static string GetHtmlFileName(Uri uri)
@@ -41,6 +42,12 @@ public static class FileHelper
         }
 
         lastUriSegment = lastUriSegment.TrimEnd('/');
+
+        // The home page is saved as index.html, so /index needs another name.
+        if (uri.AbsolutePath.Trim('/').EqualsIgnoreCase("index"))
+        {
+            lastUriSegment = "_index";
+        }
 
         return (lastUriSegment + ".html").GetSafeFileName();
     }

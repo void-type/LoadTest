@@ -12,17 +12,19 @@ public class UrlsRetriever(HttpClient httpClient)
     /// </summary>
     /// <remarks>
     /// Sitemaps that can't be read are logged and skipped. <paramref name="onSitemapError"/> is called for each.
+    /// Custom headers aren't sent to other sites after a redirect, unless they're one of the <paramref name="trustedDomains"/>.
     /// </remarks>
-    public async Task<string[]> GetUrlsAsync(string path, List<string>? customHeaders, string? userAgent, CancellationToken cancellationToken, Action? onSitemapError = null)
+    public async Task<string[]> GetUrlsAsync(string path, List<string>? customHeaders, string? userAgent, CancellationToken cancellationToken,
+        Action? onSitemapError = null, string?[]? trustedDomains = null)
     {
         if (!File.Exists(path) && UriHelpers.GetDomain(path) is null)
         {
             throw new FileNotFoundException($"'{path}' isn't a URL or an existing file.");
         }
 
-        var urls = File.Exists(path) && !path.EndsWith(".xml") && !path.EndsWith(".gz")
+        var urls = File.Exists(path) && !path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)
             ? await GetUrlsFromUrlListFileAsync(path, cancellationToken)
-            : await GetUrlsFromSitemapUrlAsync(path, customHeaders, userAgent, onSitemapError, cancellationToken);
+            : await GetUrlsFromSitemapUrlAsync(path, new(customHeaders, userAgent, trustedDomains), onSitemapError, cancellationToken);
 
         Console.WriteLine($"Found {urls.Length} URLs.");
 
@@ -35,7 +37,7 @@ public class UrlsRetriever(HttpClient httpClient)
     public async Task SaveUrlsAsync(string path, string outputPath, List<string>? customHeaders, string? userAgent,
         string? primaryDomain, string[]? primaryDomainEquivalents, CancellationToken cancellationToken)
     {
-        var urls = (await GetUrlsAsync(path, customHeaders, userAgent, cancellationToken))
+        var urls = (await GetUrlsAsync(path, customHeaders, userAgent, cancellationToken, trustedDomains: [primaryDomain, .. primaryDomainEquivalents ?? []]))
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Select(x => x.GetNormalizedUri(primaryDomain, primaryDomainEquivalents, null))
             .Where(x => x is not null)
@@ -50,6 +52,7 @@ public class UrlsRetriever(HttpClient httpClient)
         }
 
         Console.WriteLine($"Writing URLs to {outputPath}.");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
         await File.WriteAllLinesAsync(outputPath, urls, cancellationToken);
     }
 
@@ -61,18 +64,18 @@ public class UrlsRetriever(HttpClient httpClient)
             .ToArray();
     }
 
-    private async Task<string[]> GetUrlsFromSitemapUrlAsync(string sitemapUrl, List<string>? customHeaders, string? userAgent, Action? onSitemapError, CancellationToken cancellationToken)
+    private async Task<string[]> GetUrlsFromSitemapUrlAsync(string sitemapUrl, HeaderOptions headers, Action? onSitemapError, CancellationToken cancellationToken)
     {
         Console.WriteLine("Getting URLs from sitemap.");
 
-        var sitemapUrls = await GetSitemapUrlsFromRobotsAsync(sitemapUrl, customHeaders, userAgent, cancellationToken) ?? [sitemapUrl];
+        var sitemapUrls = await GetSitemapUrlsFromRobotsAsync(sitemapUrl, headers, cancellationToken) ?? [sitemapUrl];
 
         var urls = new List<string>();
         var visitedSitemapUrls = new HashSet<string>();
 
         foreach (var url in sitemapUrls)
         {
-            urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(url, customHeaders, userAgent, visitedSitemapUrls, onSitemapError, cancellationToken));
+            urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(url, headers, visitedSitemapUrls, onSitemapError, cancellationToken));
         }
 
         return urls
@@ -84,7 +87,7 @@ public class UrlsRetriever(HttpClient httpClient)
     /// If the path is a root domain, finds sitemap URLs in its robots.txt, falling back to /sitemap.xml
     /// if robots.txt is missing or lists none. Returns null if the path isn't a root domain.
     /// </summary>
-    private async Task<string[]?> GetSitemapUrlsFromRobotsAsync(string path, List<string>? customHeaders, string? userAgent, CancellationToken cancellationToken)
+    private async Task<string[]?> GetSitemapUrlsFromRobotsAsync(string path, HeaderOptions headers, CancellationToken cancellationToken)
     {
         var robotsUri = SitemapHelpers.GetRobotsUri(path);
 
@@ -99,7 +102,7 @@ public class UrlsRetriever(HttpClient httpClient)
 
         try
         {
-            var robotsContent = Encoding.UTF8.GetString(await GetBytesAsync(robotsUri.ToString(), customHeaders, userAgent, cancellationToken));
+            var robotsContent = Encoding.UTF8.GetString(await GetBytesAsync(robotsUri.ToString(), headers, cancellationToken));
             var sitemapUrls = SitemapHelpers.GetSitemapUrlsFromRobots(robotsContent);
 
             if (sitemapUrls.Length == 0)
@@ -123,9 +126,15 @@ public class UrlsRetriever(HttpClient httpClient)
 
             return [defaultSitemapUrl];
         }
+        catch (InvalidDataException ex)
+        {
+            Console.WriteLine($"Error reading robots.txt at {robotsUri} (Exception: {ex.Message}). Trying {defaultSitemapUrl}.");
+
+            return [defaultSitemapUrl];
+        }
     }
 
-    private async Task<List<string>> GetUrlsFromSitemapRecursiveAsync(string sitemapUrl, List<string>? customHeaders, string? userAgent, HashSet<string> visitedSitemapUrls, Action? onSitemapError, CancellationToken cancellationToken)
+    private async Task<List<string>> GetUrlsFromSitemapRecursiveAsync(string sitemapUrl, HeaderOptions headers, HashSet<string> visitedSitemapUrls, Action? onSitemapError, CancellationToken cancellationToken)
     {
         // Sitemaps can list each other, or themselves.
         if (!visitedSitemapUrls.Add(sitemapUrl))
@@ -135,7 +144,7 @@ public class UrlsRetriever(HttpClient httpClient)
 
         try
         {
-            var xml = await GetSitemapXmlAsync(sitemapUrl, customHeaders, userAgent, cancellationToken);
+            var xml = await GetSitemapXmlAsync(sitemapUrl, headers, cancellationToken);
 
             var urls = new List<string>();
 
@@ -176,7 +185,7 @@ public class UrlsRetriever(HttpClient httpClient)
                 }
 
                 Console.WriteLine($"Following child sitemap at {childSitemapUrl}.");
-                urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(childSitemapUrl, customHeaders, userAgent, visitedSitemapUrls, onSitemapError, cancellationToken));
+                urls.AddRange(await GetUrlsFromSitemapRecursiveAsync(childSitemapUrl, headers, visitedSitemapUrls, onSitemapError, cancellationToken));
             }
 
             return urls;
@@ -207,23 +216,25 @@ public class UrlsRetriever(HttpClient httpClient)
     /// <summary>
     /// Can get XML from a file or URL. Gzipped sitemaps are decompressed.
     /// </summary>
-    private async Task<XElement> GetSitemapXmlAsync(string sitemapUrl, List<string>? customHeaders, string? userAgent, CancellationToken cancellationToken)
+    private async Task<XElement> GetSitemapXmlAsync(string sitemapUrl, HeaderOptions headers, CancellationToken cancellationToken)
     {
         var content = File.Exists(sitemapUrl)
             ? await File.ReadAllBytesAsync(sitemapUrl, cancellationToken)
-            : await GetBytesAsync(sitemapUrl, customHeaders, userAgent, cancellationToken);
+            : await GetBytesAsync(sitemapUrl, headers, cancellationToken);
 
         return XElement.Parse(await SitemapHelpers.DecodeSitemapAsync(content, cancellationToken));
     }
 
-    private async Task<byte[]> GetBytesAsync(string url, List<string>? customHeaders, string? userAgent, CancellationToken cancellationToken)
+    private async Task<byte[]> GetBytesAsync(string url, HeaderOptions headers, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        HttpRequestHelper.ApplyHeaders(request, customHeaders, userAgent);
+        HttpRequestHelper.ApplyHeaders(request, headers.CustomHeaders, headers.UserAgent, headers.TrustedDomains);
 
         using var response = await httpClient.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
 
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        return await response.Content.ReadDecodedBytesAsync(cancellationToken);
     }
+
+    private sealed record HeaderOptions(List<string>? CustomHeaders, string? UserAgent, string?[]? TrustedDomains);
 }

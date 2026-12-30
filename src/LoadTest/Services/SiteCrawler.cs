@@ -33,7 +33,7 @@ public class SiteCrawler(UrlsRetriever urlsRetriever)
             throw new ValidationException("--spider requires --domain if the path is a file.");
         }
 
-        var uris = (await urlsRetriever.GetUrlsAsync(options.SitemapUrl, options.CustomHeaders, options.UserAgent, cancellationToken, onSitemapError))
+        var uris = (await urlsRetriever.GetUrlsAsync(options.SitemapUrl, options.CustomHeaders, options.UserAgent, cancellationToken, onSitemapError, options.GetTrustedDomains()))
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Select(x => x.GetNormalizedUri(options.PrimaryDomain, options.PrimaryDomainEquivalents, null))
             .Where(x => x is not null && PathIsNotExcluded(options, x))

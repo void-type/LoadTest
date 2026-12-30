@@ -338,4 +338,60 @@ public sealed class UrlsRetrieverTests : IDisposable
 
         Assert.Equal(["https://example.com/saved"], await File.ReadAllLinesAsync(outputPath));
     }
+
+    [Fact]
+    public async Task Local_sitemap_extension_is_case_insensitive()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "LoadTestTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+
+        try
+        {
+            var path = Path.Combine(folder, "SITEMAP.XML");
+            await File.WriteAllTextAsync(path, "<urlset><url><loc>https://example.com/a</loc></url></urlset>");
+            using var client = new FakeHttpMessageHandler().CreateClient();
+
+            Assert.Equal(["https://example.com/a"], await new UrlsRetriever(client).GetUrlsAsync(path, null, null, CancellationToken.None));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SaveUrlsAsync_creates_the_output_folder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "LoadTestTests", Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var path = Path.Combine(folder, "nested", "urls.txt");
+            using var client = new FakeHttpMessageHandler()
+                .Add("https://example.com/sitemap.xml", "<urlset><url><loc>https://example.com/a</loc></url></urlset>")
+                .CreateClient();
+
+            await new UrlsRetriever(client).SaveUrlsAsync("https://example.com/sitemap.xml", path, null, null, null, null, CancellationToken.None);
+
+            Assert.Equal(["https://example.com/a"], await File.ReadAllLinesAsync(path));
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Root_domain_with_unreadable_robots_txt_falls_back_to_sitemap_xml()
+    {
+        using var client = new FakeHttpMessageHandler()
+            .Add("https://example.com/robots.txt", () => new(HttpStatusCode.OK) { Content = new StringContent("x") { Headers = { ContentEncoding = { "zstd" } } } })
+            .Add("https://example.com/sitemap.xml", "<urlset><url><loc>https://example.com/a</loc></url></urlset>")
+            .CreateClient();
+
+        Assert.Equal(["https://example.com/a"], await new UrlsRetriever(client).GetUrlsAsync("https://example.com", null, null, CancellationToken.None));
+    }
 }

@@ -25,6 +25,8 @@ public interface ICrawlOptions
 
     string[]? PrimaryDomainEquivalents { get; }
 
+    string[]? ResourceDomains => null;
+
     string? UserAgent { get; }
 
     List<string>? CustomHeaders { get; }
@@ -41,4 +43,9 @@ public interface ICrawlOptions
     /// Implement explicitly. Cocona exposes public properties as command-line options.
     /// </remarks>
     bool IsHtmlRequired { get; }
+
+    /// <summary>
+    /// Domains that custom headers can be sent to after a redirect, or by the browser.
+    /// </summary>
+    string?[] GetTrustedDomains() => [PrimaryDomain, .. PrimaryDomainEquivalents ?? [], .. ResourceDomains ?? []];
 }
