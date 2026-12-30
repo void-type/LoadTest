@@ -1,0 +1,175 @@
+﻿using LoadTest.Helpers;
+using LoadTest.Models;
+using System.Text.RegularExpressions;
+
+namespace LoadTest.Services;
+
+/// <summary>
+/// Visits each page of a site once, optionally spidering to pages that aren't in the original list.
+/// </summary>
+public class SiteCrawler(UrlsRetriever urlsRetriever)
+{
+    /// <summary>
+    /// Visit every page and log a summary of the crawl.
+    /// </summary>
+    /// <remarks>
+    /// If no <paramref name="run"/> controller is supplied, a new one is used and the keyboard is listened to for 'p', 'r', and 'q'.
+    /// A supplied controller is driven by the caller.
+    /// </remarks>
+    /// <param name="options">Crawl options.</param>
+    /// <param name="startMessage">Logged when the first pass starts.</param>
+    /// <param name="visitPageAsync">Visits a page. The bool is true if the page was only found by the spider. Should return a result rather than throw.</param>
+    /// <param name="run">Pauses or stops the crawl.</param>
+    /// <param name="cancellationToken">Cancels the crawl.</param>
+    /// <returns>Results of the visited pages, or null if there were no URLs to visit.</returns>
+    public async Task<List<TPage>?> CrawlAsync<TPage>(ICrawlOptions options, string startMessage,
+        Func<Uri, bool, CancellationToken, Task<TPage>> visitPageAsync, RunController? run, CancellationToken cancellationToken)
+        where TPage : ICrawlPageResult
+    {
+        var uris = (await urlsRetriever.GetUrlsAsync(options.SitemapUrl, options.CustomHeaders, options.UserAgent, cancellationToken))
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.GetNormalizedUri(options.PrimaryDomain, options.PrimaryDomainEquivalents, null))
+            .Where(x => x is not null && PathIsNotExcluded(options, x))
+            .Distinct()
+            .Select(x => x!)
+            .ToArray();
+
+        if (uris.Length == 0)
+        {
+            Console.WriteLine("No URLs found. Exiting.");
+            return null;
+        }
+
+        var ownsController = run is null;
+        run ??= new RunController();
+
+        await using var keyListener = ownsController ? KeyListener.Start(run) : null;
+
+        Console.WriteLine($"{startMessage} {KeyListener.GetHint(keyListener)}");
+        var startTime = run.GetTimestamp();
+
+        var pageResults = new List<TPage>();
+        var knownUrls = uris.Select(x => x.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var spiderLinksCount = 0;
+        var passes = 0;
+
+        do
+        {
+            passes++;
+
+            var isSpiderPass = passes > 1;
+
+            var tasks = Enumerable
+                .Range(0, options.ThreadCount)
+                .Select(i => StartThreadAsync(i, uris, options, visitPageAsync, isSpiderPass, run, cancellationToken))
+                .ToArray();
+
+            var passResults = (await Task.WhenAll(tasks)).SelectMany(x => x).ToArray();
+
+            pageResults.AddRange(passResults);
+
+            uris = passResults
+                .SelectMany(x => x.SpiderLinks)
+                .Where(x => PathIsNotExcluded(options, x) && knownUrls.Add(x.ToString()))
+                .ToArray();
+
+            spiderLinksCount += uris.Length;
+
+        } while (uris.Length > 0 && !cancellationToken.IsCancellationRequested && !run.IsQuitRequested);
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            Console.WriteLine("Cancelled.");
+        }
+        else if (run.IsQuitRequested)
+        {
+            Console.WriteLine("Stopped.");
+        }
+        else
+        {
+            Console.WriteLine("Finished.");
+        }
+
+        var elapsedTime = run.GetActiveElapsed(startTime);
+        var safeSeconds = Math.Max(elapsedTime.TotalSeconds, 1);
+
+        Console.WriteLine($"{pageResults.Count} pages in {elapsedTime} = {pageResults.Count / safeSeconds:F2} PPS");
+
+        if (run.PausedTime > TimeSpan.Zero)
+        {
+            Console.WriteLine($"Time spent paused ({run.PausedTime}) is not counted.");
+        }
+
+        if (options.IsSpiderEnabled)
+        {
+            Console.WriteLine($"Spider found {spiderLinksCount} pages that weren't in the original list. Took {passes} passes.");
+        }
+
+        return pageResults;
+    }
+
+    private static async Task<List<TPage>> StartThreadAsync<TPage>(int threadNumber, Uri[] urls, ICrawlOptions options,
+        Func<Uri, bool, CancellationToken, Task<TPage>> visitPageAsync, bool isSpiderPass, RunController run, CancellationToken cancellationToken)
+    {
+        (var initialUrlIndex, var stopUrlIndex) = ThreadHelpers.GetBlockStartAndEnd(threadNumber, options.ThreadCount, urls.Length);
+
+        var threadResults = new List<TPage>();
+
+        if (initialUrlIndex == -1)
+        {
+            return threadResults;
+        }
+
+        var urlIndex = initialUrlIndex;
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                // Hold here while paused. Pages already being processed have finished.
+                if (!await run.WaitToContinueAsync(cancellationToken))
+                {
+                    break;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            threadResults.Add(await visitPageAsync(urls[urlIndex], isSpiderPass, cancellationToken));
+
+            if (urlIndex == stopUrlIndex)
+            {
+                break;
+            }
+
+            urlIndex++;
+
+            if (options.IsDelayEnabled)
+            {
+                try
+                {
+                    await Task.Delay(500, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    // If the delay is cancelled, we just exit the loop.
+                    break;
+                }
+            }
+        }
+
+        if (options.IsVerbose)
+        {
+            Console.WriteLine($"Thread {threadNumber} ending.");
+        }
+
+        return threadResults;
+    }
+
+    private static bool PathIsNotExcluded(ICrawlOptions options, Uri uri)
+    {
+        return !(options.ExcludedUrlsRegexPatterns?.Exists(x => Regex.IsMatch(uri.PathAndQuery, x, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1))) ?? false);
+    }
+}

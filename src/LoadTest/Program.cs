@@ -17,7 +17,9 @@ services.AddLogging(loggingBuilder =>
 services.AddHttpClient();
 services.AddSingleton<UrlsRetriever>();
 services.AddSingleton<LoadTester>();
+services.AddSingleton<SiteCrawler>();
 services.AddSingleton<PageArchiver>();
+services.AddSingleton<SiteWarmer>();
 services.AddSingleton<HtmlContentRetriever>();
 
 var app = builder.Build();

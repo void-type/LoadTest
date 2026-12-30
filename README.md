@@ -8,9 +8,11 @@
 
 - Load test a site using a list of URLs or point to the sitemap, a gzipped sitemap, or just the root domain (sitemaps are found in robots.txt, or at /sitemap.xml).
 - Save a list of URLs from the sitemap.
+- Warm up a site by requesting every page once.
 - Archive html from pages.
   - Save html source or use --browser to save the JS-rendered page markup.
   - Use --browser-errors to capture JS console errors to QA your site.
+  - Use --no-save to search pages for terms without saving them.
 
 ## Install
 
@@ -56,6 +58,9 @@ vt-loadtest load --path 'https://example.com'
 # Use a local list of URLs rather than a sitemap. Force at least 20% chance of 404.
 vt-loadtest load --path './urls.txt' --chance-404 20
 
+# Request each URL in the list once, then stop.
+vt-loadtest load --path 'https://example.com' --seconds 0
+
 # Load test and also fetch embedded page resources (img, stylesheet, script) found in HTML responses.
 # Only resources on the page's own domain are fetched unless allowed via --resource-domains.
 vt-loadtest load --path 'https://example.com/sitemap.xml' --resources --resource-domains cdn.example.com
@@ -65,13 +70,32 @@ vt-loadtest save-urls --path 'https://developers.google.com/sitemap.xml' --outpu
 
 # Archive rendered HTML for a site, spidering linked pages and logging JS console errors.
 vt-loadtest archive --path 'https://example.com/sitemap.xml' --output './archive' --browser --browser-errors --spider --domain example.com
+
+# Find pages containing a term. Matches are logged and written to the CSV, but HTML isn't saved.
+vt-loadtest archive --path 'https://example.com/sitemap.xml' --output './search' --content-search-terms 'old product name' --no-save
+
+# Warm up a site, including pages found by the spider and each embedded resource.
+vt-loadtest warm --path 'https://example.com' --spider --domain example.com --resources
 ```
 
 See `vt-loadtest -h` for more.
 
+### Warming a site
+
+`warm` requests every page once and saves nothing.
+
+- Logs each failed page or resource, then the slowest pages.
+- Exits with 1 if anything fails, no URLs are found, or it's cancelled.
+- `--resources` requests each resource once for the whole site. With `--browser`, it also covers images the browser lazy loads.
+- `--browser` runs third-party scripts, so visits may show up in analytics.
+- Query strings are removed from page URLs, so variants like `?page=2` aren't warmed.
+- Only the servers or CDN locations that answer the requests are warmed.
+
+For a quick warm-up without spidering, `load --seconds 0` also requests each URL once.
+
 ### Pausing, resuming, and stopping
 
-While `load` or `archive` is running in an interactive terminal:
+While `load`, `archive`, or `warm` is running in an interactive terminal:
 
 - `p` pauses. Each thread finishes the page it's on (including its resources), then waits.
 - `r` resumes.

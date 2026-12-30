@@ -1,6 +1,6 @@
 ﻿namespace LoadTest.Models;
 
-public class PageArchivePageResult(Uri uri)
+public class PageArchivePageResult(Uri uri) : ICrawlPageResult
 {
     public Uri Url { get; } = uri;
 

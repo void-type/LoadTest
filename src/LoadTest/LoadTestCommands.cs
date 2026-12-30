@@ -29,4 +29,10 @@ public class LoadTestCommands(ICoconaAppContextAccessor contextAccessor)
     {
         await pageArchiver.ArchiveHtmlAsync(options, CancellationToken);
     }
+
+    [Command("warm", Description = "Request every page once without saving. Exits with 1 if any page or resource fails. While running, press p to pause, r to resume, or q to stop early and show results.")]
+    public async Task<int> WarmAsync(WarmOptions options, [FromService] SiteWarmer siteWarmer)
+    {
+        return await siteWarmer.WarmAsync(options, CancellationToken) ? 0 : 1;
+    }
 }

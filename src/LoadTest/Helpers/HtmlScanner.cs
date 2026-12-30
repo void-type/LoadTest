@@ -135,7 +135,17 @@ public static class HtmlScanner
         return pageResult;
     }
 
-    private static List<Uri> FindSpiderLinks(PageArchiveOptions options, string pageUrl, IHtmlElement? body)
+    /// <summary>
+    /// Finds links to pages on the primary domain.
+    /// </summary>
+    public static async Task<List<Uri>> FindSpiderLinksAsync(ICrawlOptions options, string pageUrl, string htmlContent, CancellationToken cancellationToken)
+    {
+        var doc = await new HtmlParser().ParseDocumentAsync(htmlContent, cancellationToken);
+
+        return FindSpiderLinks(options, pageUrl, doc.Body);
+    }
+
+    private static List<Uri> FindSpiderLinks(ICrawlOptions options, string pageUrl, IHtmlElement? body)
     {
         var spiderLinks = new List<Uri>();
 
