@@ -5,20 +5,23 @@
 /// </summary>
 public static class Output
 {
-    private static readonly OutputWriter _writer = new(() => Console.Out, () => Console.Error, GetStatusWidth);
+    /// <summary>
+    /// Writes to the console unless replaced, such as by a test.
+    /// </summary>
+    public static OutputWriter Writer { get; set; } = new(() => Console.Out, () => Console.Error, GetStatusWidth);
 
     /// <summary>
     /// False when there is no terminal to show a status line on, such as when output is redirected.
     /// </summary>
-    public static bool CanShowStatus => _writer.CanShowStatus;
+    public static bool CanShowStatus => Writer.CanShowStatus;
 
-    public static void WriteLine(string message) => _writer.WriteLine(message);
+    public static void WriteLine(string message) => Writer.WriteLine(message);
 
-    public static void WriteErrorLine(string message) => _writer.WriteErrorLine(message);
+    public static void WriteErrorLine(string message) => Writer.WriteErrorLine(message);
 
-    public static void SetStatus(string status) => _writer.SetStatus(status);
+    public static void SetStatus(string status) => Writer.SetStatus(status);
 
-    public static void ClearStatus() => _writer.ClearStatus();
+    public static void ClearStatus() => Writer.ClearStatus();
 
     private static int GetStatusWidth()
     {

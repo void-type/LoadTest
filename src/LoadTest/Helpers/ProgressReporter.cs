@@ -53,5 +53,9 @@ public sealed class ProgressReporter : IAsyncDisposable
         {
             // Expected when the run ends.
         }
+        catch (IOException)
+        {
+            // Progress is cosmetic. Losing the terminal shouldn't lose the results.
+        }
     }
 }

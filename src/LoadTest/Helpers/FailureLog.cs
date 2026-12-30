@@ -9,9 +9,15 @@ namespace LoadTest.Helpers;
 /// <param name="shouldShowRepeats">Shows every failure, even if it was shown before.</param>
 public sealed class FailureLog(Action<string> writeLine, bool shouldShowRepeats)
 {
+    /// <summary>
+    /// How many different failures to keep, so that a long run can't use up memory.
+    /// </summary>
+    public const int MaxFailures = 1000;
+
     private const int SummaryCount = 10;
 
     private readonly ConcurrentDictionary<string, long> _failures = new();
+    private long _otherCount;
 
     /// <summary>
     /// Counts a failure, and shows it if it hasn't been shown before.
@@ -20,6 +26,21 @@ public sealed class FailureLog(Action<string> writeLine, bool shouldShowRepeats)
     /// <param name="detail">Shown instead of the message, for details that differ each time.</param>
     public void Add(string message, string? detail = null)
     {
+        if (!_failures.ContainsKey(message) && _failures.Count >= MaxFailures)
+        {
+            if (Interlocked.Increment(ref _otherCount) == 1 && !shouldShowRepeats)
+            {
+                writeLine("Too many different failures. New ones will be counted but not shown.");
+            }
+
+            if (shouldShowRepeats)
+            {
+                writeLine(detail ?? message);
+            }
+
+            return;
+        }
+
         var count = _failures.AddOrUpdate(message, 1, (_, x) => x + 1);
 
         if (count == 1 || shouldShowRepeats)
@@ -48,6 +69,11 @@ public sealed class FailureLog(Action<string> writeLine, bool shouldShowRepeats)
         if (_failures.Count > SummaryCount)
         {
             writeLine($"  and {_failures.Count - SummaryCount} more");
+        }
+
+        if (_otherCount > 0)
+        {
+            writeLine($"  {_otherCount}x other failures");
         }
     }
 }

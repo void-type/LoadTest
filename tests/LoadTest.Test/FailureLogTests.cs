@@ -56,6 +56,30 @@ public class FailureLogTests
         Assert.Equal("  and 2 more", _lines[^1]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Different_failures_past_the_limit_are_only_counted(bool shouldShowRepeats)
+    {
+        var failures = new FailureLog(_lines.Add, shouldShowRepeats);
+
+        foreach (var i in Enumerable.Range(0, FailureLog.MaxFailures + 3))
+        {
+            failures.Add($"{i}");
+        }
+
+        // Known failures are still counted.
+        failures.Add("5");
+
+        Assert.Equal(FailureLog.MaxFailures + (shouldShowRepeats ? 4 : 1), _lines.Count);
+
+        _lines.Clear();
+        failures.WriteSummary();
+
+        Assert.Equal("  2x 5", _lines[1]);
+        Assert.Equal("  3x other failures", _lines[^1]);
+    }
+
     [Fact]
     public void Summary_is_empty_without_failures()
     {

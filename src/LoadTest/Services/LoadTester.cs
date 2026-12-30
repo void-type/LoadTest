@@ -130,7 +130,14 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
 
         var urlIndex = initialUrlIndex;
 
-        async Task RequestPageResourcesAsync(HttpResponseMessage pageResponse, string pageUrl)
+        // Failures that only differ by the random text are counted together.
+        void AddFailure(string message, string? randomText)
+        {
+            var groupedMessage = randomText is null ? message : message.Replace(randomText, "{random}", StringComparison.OrdinalIgnoreCase);
+            failures.Add(groupedMessage, message);
+        }
+
+        async Task RequestPageResourcesAsync(HttpResponseMessage pageResponse, string pageUrl, string? randomText)
         {
             try
             {
@@ -154,7 +161,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                         {
                             metrics.ResourceErrorCount++;
                             progress.AddErrors(1);
-                            failures.Add(message);
+                            AddFailure(message, randomText);
                         }
                         else if (options.IsVerbose)
                         {
@@ -170,7 +177,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                         // A request that never completed (timeout, DNS failure, connection refused) is still a resource error.
                         metrics.ResourceErrorCount++;
                         progress.AddErrors(1);
-                        failures.Add($"Error requesting resource {resourceUri}: {ex.Message}");
+                        AddFailure($"Error requesting resource {resourceUri}: {ex.Message}", randomText);
                     }
                 }
             }
@@ -180,7 +187,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
             }
             catch (Exception ex)
             {
-                failures.Add($"Error scanning {pageUrl} for resources: {ex.Message}");
+                AddFailure($"Error scanning {pageUrl} for resources: {ex.Message}", randomText);
             }
         }
 
@@ -196,17 +203,11 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
 
                 var url = urls[urlIndex];
 
-                // Random URLs are counted together.
-                var failureUrl = url;
-
                 var shouldForce404 = options.ChanceOf404 >= 100 || (options.ChanceOf404 > 0
                     && RandomNumberGenerator.GetInt32(0, 100) < options.ChanceOf404);
 
-                if (shouldForce404)
-                {
-                    url += Guid.NewGuid().ToString();
-                    failureUrl += "{random}";
-                }
+                var randomText = shouldForce404 ? Guid.NewGuid().ToString() : null;
+                url += randomText;
 
                 metrics.RequestCount++;
 
@@ -230,7 +231,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                     {
                         metrics.MissedRequestCount++;
                         progress.AddErrors(1);
-                        failures.Add($"{statusCode} {failureUrl}", $"{statusCode} {url}");
+                        AddFailure($"{statusCode} {url}", randomText);
                     }
                     else if (options.IsVerbose)
                     {
@@ -239,7 +240,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
 
                     if (options.IncludeResources && ResponseExtensions.IsHtmlContentType(response.Content.Headers.ContentType?.MediaType))
                     {
-                        await RequestPageResourcesAsync(response, url);
+                        await RequestPageResourcesAsync(response, url, randomText);
                     }
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -252,7 +253,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                     // rather than a reason to abort the whole run.
                     metrics.MissedRequestCount++;
                     progress.AddErrors(1);
-                    failures.Add($"Error requesting {failureUrl}: {ex.Message}", $"Error requesting {url}: {ex.Message}");
+                    AddFailure($"Error requesting {url}: {ex.Message}", randomText);
                 }
 
                 progress.PageFinished();
