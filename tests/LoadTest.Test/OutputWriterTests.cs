@@ -108,14 +108,35 @@ public sealed class OutputWriterTests : IDisposable
     [Fact]
     public void Messages_from_many_threads_stay_whole()
     {
-        Parallel.For(0, 200, i =>
+        const int threadCount = 8;
+        const int messageCount = 2000;
+
+        // Dedicated threads that start together, because the thread pool may be too busy with other tests to overlap.
+        using var barrier = new Barrier(threadCount);
+
+        var threads = Enumerable.Range(0, threadCount).Select(thread => new Thread(() =>
         {
-            _writer.SetStatus($"status {i}");
-            _writer.WriteLine($"message {i}");
-        });
+            barrier.SignalAndWait();
+
+            for (var i = thread; i < messageCount; i += threadCount)
+            {
+                try
+                {
+                    _writer.SetStatus($"status {i}");
+                    _writer.WriteLine($"message {i}");
+                }
+                catch (Exception)
+                {
+                    // Throwing here would end the test process. The missing message fails the test instead.
+                }
+            }
+        })).ToArray();
+
+        Array.ForEach(threads, x => x.Start());
+        Array.ForEach(threads, x => x.Join());
         _writer.ClearStatus();
 
-        var expected = Enumerable.Range(0, 200).Select(i => $"message {i}").Append("").Order();
+        var expected = Enumerable.Range(0, messageCount).Select(i => $"message {i}").Append("").Order();
         Assert.Equal(expected, GetScreen().Order());
     }
 }

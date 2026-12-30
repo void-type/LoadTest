@@ -99,6 +99,29 @@ public sealed class RunOutputTests : IDisposable
     }
 
     [Fact]
+    public async Task Archive_shows_where_the_results_are()
+    {
+        await File.WriteAllLinesAsync(_urlsPath, ["https://example.com/a"]);
+        _handler.AddHtml("https://example.com/a", "a");
+        var folder = Path.Combine(Path.GetTempPath(), "LoadTestTests", Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var httpClient = _handler.CreateClient();
+            var archiver = new PageArchiver(new SiteCrawler(new UrlsRetriever(httpClient)), new HtmlContentRetriever(httpClient));
+            await archiver.ArchiveHtmlAsync(new PageArchiveOptions { SitemapUrl = _urlsPath, OutputPath = folder }, CancellationToken.None, _run).WaitAsync(_timeout);
+
+            const string label = "Results saved to ";
+            var line = Assert.Single(_output.ToString().Split(Environment.NewLine), x => x.StartsWith(label));
+            Assert.True(File.Exists(line[label.Length..]));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Failures_on_random_urls_are_counted_together()
     {
         await File.WriteAllLinesAsync(_urlsPath, ["https://example.com/a"]);

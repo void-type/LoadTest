@@ -123,7 +123,7 @@ For a quick warm-up without spidering, `load --seconds 0` also requests each URL
 - Errors only appear once there are some. They include resource errors.
 - The status line is hidden when output is redirected, such as in CI or a pipe.
 
-`load` requests the same URLs many times, so it logs each different failure once. The results list the most frequent failures and how often each happened. Use `--verbose` to log every one.
+`load` requests the same URLs many times, so it logs each different failure once. The results list the most frequent failures and how often each happened. After 1,000 different failures, new ones are only counted. Use `--verbose` to log every one.
 
 ### Pausing, resuming, and stopping
 
