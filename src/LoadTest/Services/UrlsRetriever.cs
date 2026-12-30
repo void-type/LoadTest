@@ -43,6 +43,12 @@ public class UrlsRetriever(HttpClient httpClient)
             .Distinct()
             .ToArray();
 
+        if (urls.Length == 0)
+        {
+            Console.WriteLine("No URLs found. Exiting.");
+            return;
+        }
+
         Console.WriteLine($"Writing URLs to {outputPath}.");
         await File.WriteAllLinesAsync(outputPath, urls, cancellationToken);
     }
@@ -139,7 +145,8 @@ public class UrlsRetriever(HttpClient httpClient)
             if (urlSet is not null)
             {
                 var locs = xml.Descendants()
-                    .Where(x => x.Name.LocalName == "loc")
+                    // Skip nested locations, such as image:loc.
+                    .Where(x => x.Name.LocalName == "loc" && x.Parent?.Name.LocalName == "url")
                     .Select(x => x.Value);
 
                 urls.AddRange(locs);

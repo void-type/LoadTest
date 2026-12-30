@@ -81,7 +81,7 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
             }
 
             // Only spider pages on this site.
-            var isCrossDomainRedirect = page.FinalUrl is not null && page.FinalUrl.Host != uri.Host;
+            var isCrossDomainRedirect = page.FinalUrl?.IsCrossDomainRedirect(uri, options.PrimaryDomain) == true;
 
             if (options.IsSpiderEnabled && !isCrossDomainRedirect)
             {

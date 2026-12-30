@@ -64,6 +64,17 @@ public sealed class PageArchiverSaveTests : IDisposable
     }
 
     [Fact]
+    public async Task Redirects_to_the_primary_domain_are_saved()
+    {
+        await File.WriteAllLinesAsync(_urlsPath, ["https://example.com/old"]);
+        _handler.AddRedirectedHtml("https://example.com/old", "https://www.example.com/", "<html><body>hi</body></html>");
+
+        var saved = await ArchiveAsync(new() { SitemapUrl = _urlsPath, OutputPath = _outputFolder, PrimaryDomain = "www.example.com" });
+
+        Assert.Equal(["old.html"], saved);
+    }
+
+    [Fact]
     public async Task Csv_reports_status_errors_and_spidered_pages()
     {
         await File.WriteAllLinesAsync(_urlsPath, ["https://example.com/a"]);

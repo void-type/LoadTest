@@ -64,6 +64,15 @@ public sealed class UrlsRetrieverTests : IDisposable
     }
 
     [Fact]
+    public async Task Ignores_image_locations()
+    {
+        var sitemap = $"<urlset xmlns=\"{UrlSetXmlns}\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\"><url><loc>https://example.com/a</loc><image:image><image:loc>https://example.com/IMG.jpg</image:loc></image:image></url></urlset>";
+        var handler = new FakeHttpMessageHandler().Add("https://example.com/sitemap.xml", sitemap);
+
+        Assert.Equal(["https://example.com/a"], await GetUrlsAsync(handler, "https://example.com/sitemap.xml"));
+    }
+
+    [Fact]
     public async Task Follows_nested_sitemap_indexes_and_dedupes()
     {
         var handler = new FakeHttpMessageHandler()
@@ -319,13 +328,14 @@ public sealed class UrlsRetrieverTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveUrlsAsync_writes_an_empty_file_when_there_are_no_urls()
+    public async Task SaveUrlsAsync_keeps_the_existing_file_when_there_are_no_urls()
     {
         var outputPath = Path.Combine(_tempFolder, "out.txt");
+        await File.WriteAllTextAsync(outputPath, "https://example.com/saved");
 
         await new UrlsRetriever(new FakeHttpMessageHandler().CreateClient()).SaveUrlsAsync(
             "https://example.com/sitemap.xml", outputPath, null, null, "example.com", [], CancellationToken.None);
 
-        Assert.Empty(await File.ReadAllLinesAsync(outputPath));
+        Assert.Equal(["https://example.com/saved"], await File.ReadAllLinesAsync(outputPath));
     }
 }
