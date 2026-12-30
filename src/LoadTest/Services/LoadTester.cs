@@ -135,7 +135,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                             Console.WriteLine($"{resourceResponse.StatusCode} {resourceUri}");
                         }
                     }
-                    catch (OperationCanceledException)
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
                         throw;
                     }
@@ -147,7 +147,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                     }
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
@@ -210,7 +210,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                         }
                     }
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     throw;
                 }
