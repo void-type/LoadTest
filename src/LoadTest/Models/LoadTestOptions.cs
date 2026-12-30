@@ -6,7 +6,7 @@ namespace LoadTest.Models;
 
 public class LoadTestOptions : ICommandParameterSet
 {
-    [Option("path", ['p'], Description = "URL to a sitemap (.xml or .xml.gz), a root domain whose robots.txt lists sitemaps, or file path to a URL list. If file path ends in \".xml\" or \".gz\", file is assumed a local copy of a sitemap.", ValueName = "path")]
+    [Option("path", ['p'], Description = "URL to a sitemap (.xml or .xml.gz), a root domain whose robots.txt lists sitemaps, or file path to a URL list. If file path ends in \".xml\" or \".gz\", file is assumed a local copy of a sitemap. Page URLs are always changed to https.", ValueName = "path")]
     public string SitemapUrl { get; set; } = string.Empty;
 
     [Option("threads", ['t'], Description = "Number of concurrent threads to make requests.", ValueName = "threads")]
@@ -25,9 +25,9 @@ public class LoadTestOptions : ICommandParameterSet
     [Option("delay", ['d'], Description = "Add delay between requests.", ValueName = "delay")]
     public bool IsDelayEnabled { get; init; }
 
-    [Option("method", ['m'], Description = "Change the request method.", ValueName = "method")]
+    [Option("method", ['m'], Description = "Request method, such as GET, HEAD, or POST.", ValueName = "method")]
     [HasDefaultValue]
-    public HttpMethod RequestMethod { get; init; } = HttpMethod.Get;
+    public string RequestMethod { get; init; } = "GET";
 
     [Option("verbose", ['v'], Description = "Show more logging.", ValueName = "verbose")]
     public bool IsVerbose { get; init; }
@@ -54,4 +54,9 @@ public class LoadTestOptions : ICommandParameterSet
     [Option("domain-alts", Description = "Domains to rewrite to the primary domain, such as a production domain found in a sitemap for another environment.", ValueName = "www.example.com")]
     [HasDefaultValue]
     public string[]? PrimaryDomainEquivalents { get; init; }
+
+    /// <summary>
+    /// Domains that custom headers can be sent to after a redirect.
+    /// </summary>
+    public string?[] GetTrustedDomains() => [PrimaryDomain, .. PrimaryDomainEquivalents ?? [], .. ResourceDomains ?? []];
 }

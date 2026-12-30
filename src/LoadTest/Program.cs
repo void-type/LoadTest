@@ -1,5 +1,6 @@
 ﻿using Cocona;
 using LoadTest;
+using LoadTest.Helpers;
 using LoadTest.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -14,7 +15,11 @@ services.AddLogging(loggingBuilder =>
     loggingBuilder.AddFilter(_ => false);
 });
 
+services.AddTransient<RedirectHandler>();
 services.AddHttpClient();
+services.ConfigureHttpClientDefaults(clientBuilder => clientBuilder
+    .UseSocketsHttpHandler((handler, _) => handler.AllowAutoRedirect = false)
+    .AddHttpMessageHandler<RedirectHandler>());
 services.AddSingleton<UrlsRetriever>();
 services.AddSingleton<LoadTester>();
 services.AddSingleton<SiteCrawler>();

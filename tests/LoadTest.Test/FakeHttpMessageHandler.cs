@@ -52,7 +52,13 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     public FakeHttpMessageHandler Add(string url, HttpStatusCode statusCode) =>
         Add(url, () => new HttpResponseMessage(statusCode));
 
-    private FakeHttpMessageHandler Add(string url, Func<HttpResponseMessage> response)
+    /// <summary>
+    /// Responds with a redirect. Only followed if this is the inner handler of one that follows redirects.
+    /// </summary>
+    public FakeHttpMessageHandler AddRedirect(string url, string location, HttpStatusCode statusCode = HttpStatusCode.Found) =>
+        Add(url, () => new HttpResponseMessage(statusCode) { Headers = { Location = new Uri(location, UriKind.RelativeOrAbsolute) } });
+
+    public FakeHttpMessageHandler Add(string url, Func<HttpResponseMessage> response)
     {
         _responses[url] = response;
         return this;
@@ -66,7 +72,8 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
 
         var recorded = new RecordedRequest(
             url,
-            request.Headers.ToDictionary(x => x.Key, x => string.Join(",", x.Value), StringComparer.OrdinalIgnoreCase));
+            request.Headers.ToDictionary(x => x.Key, x => string.Join(",", x.Value), StringComparer.OrdinalIgnoreCase),
+            request.Method.Method);
 
         lock (_lock)
         {
@@ -81,4 +88,4 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     }
 }
 
-public sealed record RecordedRequest(string Url, Dictionary<string, string> Headers);
+public sealed record RecordedRequest(string Url, Dictionary<string, string> Headers, string Method);

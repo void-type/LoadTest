@@ -121,7 +121,7 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, resourceUri);
-            HttpRequestHelper.ApplyHeaders(request, options.CustomHeaders, options.UserAgent);
+            HttpRequestHelper.ApplyHeaders(request, options.CustomHeaders, options.UserAgent, ((ICrawlOptions)options).GetTrustedDomains(), foundAt);
             using var response = await httpClient.SendAsync(request, cancellationToken);
 
             var isSuccess = response.IsSuccessStatusCode();

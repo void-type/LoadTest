@@ -16,7 +16,9 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
     /// </remarks>
     public async Task<LoadTestThreadMetrics> RunLoadTestAsync(LoadTestOptions options, CancellationToken cancellationToken, RunController? run = null)
     {
-        var urls = (await urlsRetriever.GetUrlsAsync(options.SitemapUrl, options.CustomHeaders, options.UserAgent, cancellationToken))
+        var requestMethod = HttpMethod.Parse(options.RequestMethod);
+
+        var urls = (await urlsRetriever.GetUrlsAsync(options.SitemapUrl, options.CustomHeaders, options.UserAgent, cancellationToken, trustedDomains: options.GetTrustedDomains()))
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Select(x => x.GetNormalizedUri(options.PrimaryDomain, options.PrimaryDomainEquivalents, null))
             .Where(x => x is not null)
@@ -40,7 +42,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
 
         var tasks = Enumerable
             .Range(0, options.ThreadCount)
-            .Select(i => StartThreadAsync(i, urls, startTime, options, httpClient, run, cancellationToken))
+            .Select(i => StartThreadAsync(i, urls, startTime, options, requestMethod, httpClient, run, cancellationToken))
             .ToArray();
 
         var metricCollection = await Task.WhenAll(tasks);
@@ -93,19 +95,23 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
     }
 
     private static async Task<LoadTestThreadMetrics> StartThreadAsync(int threadNumber, string[] urls, long startTime,
-        LoadTestOptions options, HttpClient httpClient, RunController run, CancellationToken cancellationToken)
+        LoadTestOptions options, HttpMethod requestMethod, HttpClient httpClient, RunController run, CancellationToken cancellationToken)
     {
-        (var initialUrlIndex, var stopUrlIndex) = ThreadHelpers.GetBlockStartAndEnd(threadNumber, options.ThreadCount, urls.Length);
+        // Defines if we hit all URLs in the list once or if we run until time limit.
+        var shouldHitAllUrlsOnce = options.SecondsToRun < 1;
+
+        // To hit each URL once, each thread gets its own block. Otherwise, every thread cycles through the whole list.
+        var (initialUrlIndex, stopUrlIndex) = shouldHitAllUrlsOnce
+            ? ThreadHelpers.GetBlockStartAndEnd(threadNumber, options.ThreadCount, urls.Length)
+            : (ThreadHelpers.GetStartIndex(threadNumber, options.ThreadCount, urls.Length), -1);
 
         var metrics = new LoadTestThreadMetrics();
+        var trustedDomains = options.GetTrustedDomains();
 
         if (initialUrlIndex == -1)
         {
             return metrics;
         }
-
-        // Defines if we hit all URLs in the list once or if we run until time limit.
-        var shouldHitAllUrlsOnce = options.SecondsToRun < 1;
 
         var urlIndex = initialUrlIndex;
 
@@ -113,7 +119,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
         {
             try
             {
-                var html = await pageResponse.Content.ReadAsStringAsync(cancellationToken);
+                var html = await pageResponse.Content.ReadDecodedStringAsync(cancellationToken);
                 var pageUri = pageResponse.RequestMessage?.RequestUri ?? new Uri(pageUrl);
                 var resourceLinks = await HtmlScanner.FindResourceLinksAsync(pageUri, html, options.ResourceDomains, cancellationToken);
 
@@ -124,7 +130,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                     try
                     {
                         var resourceRequest = new HttpRequestMessage(HttpMethod.Get, resourceUri);
-                        HttpRequestHelper.ApplyHeaders(resourceRequest, options.CustomHeaders, options.UserAgent);
+                        HttpRequestHelper.ApplyHeaders(resourceRequest, options.CustomHeaders, options.UserAgent, trustedDomains, new Uri(pageUrl));
                         using var resourceResponse = await httpClient.SendAsync(resourceRequest, cancellationToken);
 
                         if (!resourceResponse.IsSuccessStatusCode())
@@ -183,8 +189,8 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
 
                 try
                 {
-                    var request = new HttpRequestMessage(options.RequestMethod, url);
-                    HttpRequestHelper.ApplyHeaders(request, options.CustomHeaders, options.UserAgent);
+                    var request = new HttpRequestMessage(requestMethod, url);
+                    HttpRequestHelper.ApplyHeaders(request, options.CustomHeaders, options.UserAgent, trustedDomains);
                     using var response = await httpClient.SendAsync(request, cancellationToken);
 
                     var isIntendedMiss = shouldForce404 && response.StatusCode == System.Net.HttpStatusCode.NotFound;
@@ -200,17 +206,9 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                         Console.WriteLine($"{response.StatusCode} {url}");
                     }
 
-                    if (options.IncludeResources)
+                    if (options.IncludeResources && ResponseExtensions.IsHtmlContentType(response.Content.Headers.ContentType?.MediaType))
                     {
-                        var mediaType = response.Content.Headers.ContentType?.MediaType;
-                        var isHtml = mediaType is not null &&
-                            (mediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase) ||
-                                mediaType.Equals("application/xhtml+xml", StringComparison.OrdinalIgnoreCase));
-
-                        if (isHtml)
-                        {
-                            await RequestPageResourcesAsync(response, url);
-                        }
+                        await RequestPageResourcesAsync(response, url);
                     }
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -233,7 +231,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                         break;
                     }
                 }
-                else if (run.GetActiveElapsed(startTime).TotalMilliseconds >= options.SecondsToRun * 1000)
+                else if (run.GetActiveElapsed(startTime).TotalSeconds >= options.SecondsToRun)
                 {
                     // Stop because time limit.
                     break;

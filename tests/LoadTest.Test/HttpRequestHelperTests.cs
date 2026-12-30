@@ -72,27 +72,27 @@ public class HttpRequestHelperTests
         Assert.Equal(["value with (odd) chars;"], request.Headers.GetValues("X-Custom"));
     }
 
-    [Fact]
-    public void GetExtraHeaders_returns_empty_for_null()
+    [Theory]
+    [InlineData("https://example.com/page", true)]
+    [InlineData("https://www.example.com/page", true)]
+    [InlineData("https://other.com/page", false)]
+    [InlineData("https://example.com.other.com/page", false)]
+    // Another port is another site
+    [InlineData("https://example.com:8443/page", false)]
+    // Not encrypted
+    [InlineData("http://example.com/page", false)]
+    [InlineData("http://www.example.com/page", false)]
+    public void GetHeadersFor_only_includes_secrets_for_the_site_and_trusted_domains(string target, bool isTrusted)
     {
-        Assert.Empty(HttpRequestHelper.GetExtraHeaders(null));
+        var headers = HttpRequestHelper.GetHeadersFor(["X-Api-Key: a:b", "user-agent: Test", "no-separator"], new("https://example.com/"), new(target), [null, "", "www.example.com"]);
+
+        KeyValuePair<string, string>[] expected = isTrusted ? [new("X-Api-Key", "a:b"), new("user-agent", "Test")] : [new("user-agent", "Test")];
+        Assert.Equal(expected, headers);
     }
 
     [Fact]
-    public void GetExtraHeaders_parses_headers()
+    public void GetHeadersFor_accepts_null()
     {
-        var headers = HttpRequestHelper.GetExtraHeaders(["X-Test: 1", "Authorization:Bearer a:b", "no-separator", ": no-name"]);
-
-        Assert.Equal(
-            new Dictionary<string, string> { ["X-Test"] = "1", ["Authorization"] = "Bearer a:b" },
-            headers);
-    }
-
-    [Fact]
-    public void GetExtraHeaders_last_duplicate_wins()
-    {
-        var headers = HttpRequestHelper.GetExtraHeaders(["X-Test: 1", "X-Test: 2"]);
-
-        Assert.Equal("2", Assert.Single(headers).Value);
+        Assert.Empty(HttpRequestHelper.GetHeadersFor(null, new("https://example.com/"), new("https://example.com/"), null));
     }
 }

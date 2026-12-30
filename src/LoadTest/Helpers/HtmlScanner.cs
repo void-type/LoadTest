@@ -123,6 +123,12 @@ public static partial class HtmlScanner
             var doc = await parser.ParseDocumentAsync(htmlContent, cancellationToken);
             var body = doc.Body;
 
+            if (options.IsSpiderEnabled)
+            {
+                // Look for local URLs to spider, check the whole page. Do this before excluded elements are removed.
+                pageResult.SpiderLinks.AddRange(FindSpiderLinks(options, pageUrl, doc));
+            }
+
             // Only select DOM from main element
             // If setting is empty, we'll just keep using body
             var main = (string.IsNullOrWhiteSpace(options.ContentIncludeSelector) ?
@@ -144,12 +150,6 @@ public static partial class HtmlScanner
 
             // Look for the page text contains the keyword
             pageResult.SearchTermsFoundInText.AddRange(options.ContentSearchTerms.WhereFoundIn(main.TextContent));
-
-            if (options.IsSpiderEnabled)
-            {
-                // Look for local URLs to spider, check the whole page.
-                pageResult.SpiderLinks.AddRange(FindSpiderLinks(options, pageUrl, doc));
-            }
         }
         catch (OperationCanceledException)
         {

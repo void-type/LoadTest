@@ -87,6 +87,14 @@ See `vt-loadtest -h` for more.
 - URLs on `--domain-alts` are rewritten to `--domain`.
 - Domains can include a port, such as `localhost:5111`. Without one, any port matches.
 
+### HTTPS
+
+Page URLs are always requested over HTTPS, even if the sitemap or URL list has `http://`. Sites that only support HTTP, such as `http://localhost:5000`, won't work.
+
+### Custom headers
+
+`--header` is sent with every sitemap and page the tool requests. It isn't sent to other sites that a page redirects to or loads resources from. A different port or `http://` counts as another site. To include other domains, use `--domain`, `--domain-alts`, or `--resource-domains` (only for `load` and `warm`). Custom `User-Agent`, `Accept`, `Accept-Encoding`, and `Accept-Language` headers are sent to every site.
+
 ### Warming a site
 
 `warm` requests every page once and saves nothing.

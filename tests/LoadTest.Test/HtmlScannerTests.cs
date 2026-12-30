@@ -323,4 +323,17 @@ public class HtmlScannerTests
 
         Assert.Equal([new Uri("https://example.com/nav-page")], result.SpiderLinks);
     }
+
+    [Theory]
+    [InlineData(null, "nav")]
+    [InlineData("#missing", null)]
+    public async Task ScanAsync_spider_links_are_not_limited_by_content_selectors(string include, string exclude)
+    {
+        const string html = "<html><body><nav><a href=\"/linked\">link</a></nav></body></html>";
+        var options = new PageArchiveOptions { IsSpiderEnabled = true, PrimaryDomain = "example.com", ContentIncludeSelector = include, ContentExcludeSelector = exclude };
+
+        var result = await HtmlScanner.ScanAsync(options, "https://example.com/", html, CancellationToken.None);
+
+        Assert.Equal([new Uri("https://example.com/linked")], result.SpiderLinks);
+    }
 }

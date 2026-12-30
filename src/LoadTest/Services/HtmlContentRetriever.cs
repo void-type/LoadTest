@@ -36,11 +36,21 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
                 }
             };
 
-            var extraHeaders = HttpRequestHelper.GetExtraHeaders(config.CustomHeaders);
-
-            if (extraHeaders.Count > 0)
+            // Page errors are uncaught exceptions. These are calls to console.error() and browser errors, such as a script that fails to load.
+            page.Console += (sender, eventArgs) =>
             {
-                await page.SetExtraHttpHeadersAsync(extraHeaders);
+                if (config.LogBrowserConsoleErrors && eventArgs.Message.Type == ConsoleType.Error)
+                {
+                    Console.WriteLine($"Browser console error on {uri.OriginalString}: {eventArgs.Message.Text}");
+                }
+            };
+
+            if (config.CustomHeaders?.Count > 0)
+            {
+                // Set headers on each request because extra headers for the page would also be sent to other sites, such as third-party scripts.
+                var trustedDomains = config.GetTrustedDomains();
+                page.Request += async (sender, eventArgs) => await ContinueWithHeadersAsync(eventArgs.Request, config, uri, trustedDomains);
+                await page.SetRequestInterceptionAsync(true);
             }
 
             var stopwatch = Stopwatch.StartNew();
@@ -48,7 +58,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
             result.Duration = stopwatch.Elapsed;
 
             var isSuccess = response.IsSuccessStatusCode();
-            var isHtml = config.IgnoreContentType || (response.Headers.GetValueOrDefault("content-type")?.Contains("text/html", StringComparison.OrdinalIgnoreCase) ?? false);
+            var isHtml = config.IgnoreContentType || ResponseExtensions.IsHtmlContentType(response.Headers.GetValueOrDefault("content-type"));
 
             if (config.IsVerbose)
             {
@@ -102,14 +112,14 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
 
-            HttpRequestHelper.ApplyHeaders(request, config.CustomHeaders, config.UserAgent);
+            HttpRequestHelper.ApplyHeaders(request, config.CustomHeaders, config.UserAgent, config.GetTrustedDomains());
 
             var stopwatch = Stopwatch.StartNew();
             using var response = await httpClient.SendAsync(request, cancellationToken);
             result.Duration = stopwatch.Elapsed;
 
             var isSuccess = response.IsSuccessStatusCode();
-            var isHtml = config.IgnoreContentType || (response.Content.Headers.ContentType?.MediaType?.Equals("text/html", StringComparison.OrdinalIgnoreCase) ?? false);
+            var isHtml = config.IgnoreContentType || ResponseExtensions.IsHtmlContentType(response.Content.Headers.ContentType?.MediaType);
 
             if (config.IsVerbose)
             {
@@ -128,7 +138,7 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
             }
             else if (isHtml)
             {
-                result.HtmlContent = await response.Content.ReadAsStringAsync(cancellationToken);
+                result.HtmlContent = await response.Content.ReadDecodedStringAsync(cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -143,6 +153,46 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
         }
 
         return result;
+    }
+
+    private static async Task ContinueWithHeadersAsync(IRequest request, ICrawlOptions config, Uri pageUri, string?[] trustedDomains)
+    {
+        try
+        {
+            if (!Uri.TryCreate(request.Url, UriKind.Absolute, out var requestUri))
+            {
+                await request.ContinueAsync();
+                return;
+            }
+
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var customHeaders = HttpRequestHelper.GetHeadersFor(config.CustomHeaders, pageUri, requestUri, trustedDomains);
+
+            foreach (var (key, value) in request.Headers.Concat(customHeaders))
+            {
+                headers[key] = value;
+            }
+
+            await request.ContinueAsync(new Payload { Headers = headers });
+        }
+        catch (Exception ex)
+        {
+            // This runs in an event handler, so throwing would end the app.
+            try
+            {
+                // Without this, the page waits for the request until it times out.
+                await request.AbortAsync(RequestAbortErrorCode.Failed);
+                Console.WriteLine($"Error requesting {request.Url} from {pageUri.OriginalString}: {ex.Message}");
+            }
+            catch (Exception abortException)
+            {
+                // The page likely closed before the request could continue, which isn't a problem.
+                if (config.IsVerbose)
+                {
+                    Console.WriteLine($"Error stopping request {request.Url} from {pageUri.OriginalString}: {abortException.Message}");
+                }
+            }
+        }
     }
 
     private async Task<IBrowser> EnsureBrowserAsync(ICrawlOptions config, CancellationToken cancellationToken)

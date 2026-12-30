@@ -24,6 +24,10 @@ public sealed class FileHelperTests : IDisposable
     [InlineData("https://example.com/blog/post", "post.html")]
     // Trailing slash is dropped
     [InlineData("https://example.com/blog/", "blog.html")]
+    // Doesn't overwrite the home page
+    [InlineData("https://example.com/index", "_index.html")]
+    [InlineData("https://example.com/Index/", "_index.html")]
+    [InlineData("https://example.com/blog/index", "index.html")]
     [InlineData("https://example.com/blog/post/", "post.html")]
     public void GetHtmlFileName_uses_last_segment(string url, string expected)
     {
@@ -51,6 +55,27 @@ public sealed class FileHelperTests : IDisposable
         Assert.Equal(
             Path.GetFullPath(Path.Combine([_outputPath, .. expectedParts])),
             Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar));
+    }
+
+    [Fact]
+    public void GetHtmlFileFolder_keeps_parent_folders_in_the_output_path()
+    {
+        var folder = FileHelper.GetHtmlFileFolder(new() { OutputPath = "../archive" }, new Uri("https://example.com/blog/post"));
+
+        Assert.Equal(Path.GetFullPath(Path.Combine("..", "archive", "html", "example.com", "blog")), Path.GetFullPath(folder));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/a..b/con/x:y/post")]
+    [InlineData("https://example.com/%2e%2e/..%2f../post")]
+    public void GetHtmlFileFolder_cleans_folders_from_the_url(string url)
+    {
+        var folder = Path.GetFullPath(FileHelper.GetHtmlFileFolder(Options(), new Uri(url)));
+        var parts = Path.GetRelativePath(Path.Combine(_outputPath, "html", "example.com"), folder).Split(Path.DirectorySeparatorChar);
+
+        Assert.DoesNotContain("..", parts);
+        Assert.DoesNotContain("con", parts);
+        Assert.All(parts, x => Assert.DoesNotContain(':', x));
     }
 
     [Fact]
