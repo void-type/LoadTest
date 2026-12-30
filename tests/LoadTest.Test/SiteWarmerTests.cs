@@ -3,6 +3,7 @@
 using LoadTest.Helpers;
 using LoadTest.Models;
 using LoadTest.Services;
+using System.ComponentModel.DataAnnotations;
 using System.Net;
 
 public sealed class SiteWarmerTests : IDisposable
@@ -121,14 +122,6 @@ public sealed class SiteWarmerTests : IDisposable
     }
 
     [Fact]
-    public async Task Fails_when_there_are_no_threads()
-    {
-        SetUrls("https://example.com/a");
-
-        Assert.False(await WarmAsync(new() { SitemapUrl = _urlsPath, ThreadCount = 0 }));
-    }
-
-    [Fact]
     public async Task Fails_when_there_are_no_urls()
     {
         Assert.False(await WarmAsync(new() { SitemapUrl = _urlsPath }));
@@ -193,8 +186,42 @@ public sealed class SiteWarmerTests : IDisposable
     {
         SetUrls("https://example.com/a");
 
-        Assert.False(await WarmAsync(new() { SitemapUrl = _urlsPath, IsSpiderEnabled = true }));
+        await Assert.ThrowsAsync<ValidationException>(() => WarmAsync(new() { SitemapUrl = _urlsPath, IsSpiderEnabled = true }));
         Assert.Empty(_handler.Requests);
+    }
+
+    [Fact]
+    public async Task Spider_uses_the_domain_of_the_path()
+    {
+        _handler.Add("https://localhost:5111/sitemap.xml", "<urlset><url><loc>https://localhost:5111/a</loc></url></urlset>");
+        _handler.AddHtml("https://localhost:5111/a", "<html><body><a href=\"b\">b</a></body></html>");
+        _handler.AddHtml("https://localhost:5111/b", "<html></html>");
+
+        Assert.True(await WarmAsync(new() { SitemapUrl = "https://localhost:5111/sitemap.xml", IsSpiderEnabled = true }));
+        Assert.Contains("https://localhost:5111/b", RequestedUrls());
+    }
+
+    [Fact]
+    public async Task Relative_spider_links_resolve_against_the_redirected_url()
+    {
+        SetUrls("https://example.com/docs");
+        _handler.AddRedirectedHtml("https://example.com/docs", "https://example.com/docs/", "<html><body><a href=\"intro\">intro</a></body></html>");
+        _handler.AddHtml("https://example.com/docs/intro", "<html></html>");
+
+        Assert.True(await WarmAsync(new() { SitemapUrl = _urlsPath, IsSpiderEnabled = true, PrimaryDomain = "example.com" }));
+        Assert.Contains("https://example.com/docs/intro", RequestedUrls());
+    }
+
+    [Fact]
+    public async Task Requests_every_srcset_image()
+    {
+        SetUrls("https://example.com/a");
+        _handler.AddHtml("https://example.com/a", "<html><body><img src=\"/1.png\" srcset=\"/2.png 2x\"></body></html>");
+        _handler.Add("https://example.com/1.png", "png");
+        _handler.Add("https://example.com/2.png", "png");
+
+        Assert.True(await WarmAsync(new() { SitemapUrl = _urlsPath, IncludeResources = true }));
+        Assert.Equal(["https://example.com/1.png", "https://example.com/2.png", "https://example.com/a"], RequestedUrls());
     }
 
     [Fact]

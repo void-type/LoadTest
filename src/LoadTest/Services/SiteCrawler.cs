@@ -1,5 +1,6 @@
 ﻿using LoadTest.Helpers;
 using LoadTest.Models;
+using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 
 namespace LoadTest.Services;
@@ -27,6 +28,11 @@ public class SiteCrawler(UrlsRetriever urlsRetriever)
         Func<Uri, bool, CancellationToken, Task<TPage>> visitPageAsync, RunController? run, CancellationToken cancellationToken, Action? onSitemapError = null)
         where TPage : ICrawlPageResult
     {
+        if (options.IsSpiderEnabled && string.IsNullOrWhiteSpace(options.PrimaryDomain))
+        {
+            throw new ValidationException("--spider requires --domain if the path is a file.");
+        }
+
         var uris = (await urlsRetriever.GetUrlsAsync(options.SitemapUrl, options.CustomHeaders, options.UserAgent, cancellationToken, onSitemapError))
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Select(x => x.GetNormalizedUri(options.PrimaryDomain, options.PrimaryDomainEquivalents, null))
@@ -39,6 +45,11 @@ public class SiteCrawler(UrlsRetriever urlsRetriever)
         {
             Console.WriteLine("No URLs found. Exiting.");
             return null;
+        }
+
+        if (options.IsSpiderEnabled && !Array.Exists(uris, x => x.IsOnDomain(options.PrimaryDomain)))
+        {
+            Console.WriteLine($"None of the URLs are on {options.PrimaryDomain}, so the spider may not find links. Check --domain and --domain-alts.");
         }
 
         var ownsController = run is null;

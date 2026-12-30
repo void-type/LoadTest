@@ -17,18 +17,6 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
     /// <returns>True if the run wasn't cancelled and every sitemap, page, and resource responded successfully.</returns>
     public async Task<bool> WarmAsync(WarmOptions options, CancellationToken cancellationToken, RunController? run = null)
     {
-        if (options.IsSpiderEnabled && string.IsNullOrWhiteSpace(options.PrimaryDomain))
-        {
-            Console.WriteLine("--spider requires --domain. Exiting.");
-            return false;
-        }
-
-        if (options.ThreadCount < 1)
-        {
-            Console.WriteLine("--threads must be at least 1. Exiting.");
-            return false;
-        }
-
         // Shared by all threads so that each resource is requested once.
         var requestedResources = new ConcurrentDictionary<Uri, bool>();
 
@@ -92,17 +80,17 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
                 return pageResult;
             }
 
-            // Relative links on another domain's page would be mistaken for local pages.
+            // Only spider pages on this site.
             var isCrossDomainRedirect = page.FinalUrl is not null && page.FinalUrl.Host != uri.Host;
 
             if (options.IsSpiderEnabled && !isCrossDomainRedirect)
             {
-                pageResult.SpiderLinks = await HtmlScanner.FindSpiderLinksAsync(options, uri.ToString(), page.HtmlContent, cancellationToken);
+                pageResult.SpiderLinks = await HtmlScanner.FindSpiderLinksAsync(options, (page.ResponseUrl ?? uri).AbsoluteUri, page.HtmlContent, cancellationToken);
             }
 
             if (options.IncludeResources)
             {
-                var resourceUris = await HtmlScanner.FindResourceLinksAsync(page.ResponseUrl ?? uri, page.HtmlContent, options.ResourceDomains, cancellationToken);
+                var resourceUris = await HtmlScanner.FindResourceLinksAsync(page.ResponseUrl ?? uri, page.HtmlContent, options.ResourceDomains, cancellationToken, includeSrcset: true);
 
                 foreach (var resourceUri in resourceUris.Where(x => requestedResources.TryAdd(x, true)))
                 {

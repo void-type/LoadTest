@@ -1,4 +1,6 @@
 ﻿using Cocona;
+using LoadTest.Helpers;
+using System.ComponentModel.DataAnnotations;
 
 namespace LoadTest.Models;
 
@@ -22,6 +24,7 @@ public class PageArchiveOptions : ICommandParameterSet, ICrawlOptions
 
     [Option("threads", ['t'], Description = "Number of concurrent threads to make requests.", ValueName = "count")]
     [HasDefaultValue]
+    [Range(1, int.MaxValue, ErrorMessage = "--threads must be at least 1.")]
     public int ThreadCount { get; init; } = 2;
 
     [Option("delay", ['d'], Description = "Add delay between requests.")]
@@ -30,12 +33,12 @@ public class PageArchiveOptions : ICommandParameterSet, ICrawlOptions
     [Option("verbose", ['v'], Description = "Show more logging.")]
     public bool IsVerbose { get; init; }
 
-    [Option("spider", Description = "Enable spider (find local pages linked from other pages). Limited to the primary domain or equivalent.")]
+    [Option("spider", Description = "Enable spider (find local pages linked from other pages). Limited to the primary domain or equivalent. Requires --domain if the path is a file.")]
     public bool IsSpiderEnabled { get; init; }
 
-    [Option("domain", Description = "Primary domain to archive.", ValueName = "example.com")]
+    [Option("domain", Description = "Primary domain to archive. Defaults to the domain of the path if it's a URL.", ValueName = "example.com")]
     [HasDefaultValue]
-    public string? PrimaryDomain { get; init; }
+    public string? PrimaryDomain { get => field ?? UriHelpers.GetDomain(SitemapUrl); init; }
 
     [Option("domain-alts", Description = "Primary domain equivalents.", ValueName = "www.example.com")]
     [HasDefaultValue]

@@ -5,6 +5,36 @@ namespace LoadTest.Helpers;
 public static class UriHelpers
 {
     /// <summary>
+    /// Gets the domain of an HTTP(S) URL, including the port if it isn't the default. Null for anything else, such as a file path.
+    /// </summary>
+    public static string? GetDomain(string url)
+    {
+        return Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? uri.Authority
+            : null;
+    }
+
+    /// <summary>
+    /// Checks if the URI is on the domain. If the domain doesn't include a port, then any port matches.
+    /// </summary>
+    public static bool IsOnDomain(this Uri uri, string? domain)
+    {
+        var (host, port) = SplitDomain(domain);
+
+        return uri.Host.EqualsIgnoreCase(host) && (port is null || port == uri.Port);
+    }
+
+    private static (string? Host, int? Port) SplitDomain(string? domain)
+    {
+        if (!Uri.TryCreate($"https://{domain}", UriKind.Absolute, out var uri))
+        {
+            return (domain, null);
+        }
+
+        return (uri.Host, uri.IsDefaultPort ? null : uri.Port);
+    }
+
+    /// <summary>
     /// Will normalize local URLs to be fully-qualified, and will remove query strings and fragments.
     /// </summary>
     public static Uri? GetNormalizedUri(this string url, string? primaryDomain, string[]? primaryDomainEquivalents, string? foundAt, bool quiet = false)
@@ -63,9 +93,23 @@ public static class UriHelpers
             }
 
             // Domain equivalents normalization
-            if (primaryDomainEquivalents?.Any(x => x.EqualsIgnoreCase(uriBuilder.Host)) == true)
+            var equivalent = primaryDomainEquivalents?.FirstOrDefault(x => uriBuilder.Uri.IsOnDomain(x));
+
+            if (equivalent is not null)
             {
-                uriBuilder.Host = primaryDomain;
+                if (string.IsNullOrWhiteSpace(primaryDomain))
+                {
+                    throw new InvalidOperationException("--domain-alts requires --domain.");
+                }
+
+                var (host, port) = SplitDomain(primaryDomain);
+                uriBuilder.Host = host;
+
+                // Keep the original port unless either domain specifies one.
+                if (port is not null || SplitDomain(equivalent).Port is not null)
+                {
+                    uriBuilder.Port = port ?? -1;
+                }
             }
 
             return uriBuilder.Uri;

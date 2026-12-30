@@ -1,4 +1,6 @@
 ﻿using Cocona;
+using LoadTest.Helpers;
+using System.ComponentModel.DataAnnotations;
 
 namespace LoadTest.Models;
 
@@ -9,6 +11,7 @@ public class LoadTestOptions : ICommandParameterSet
 
     [Option("threads", ['t'], Description = "Number of concurrent threads to make requests.", ValueName = "threads")]
     [HasDefaultValue]
+    [Range(1, int.MaxValue, ErrorMessage = "--threads must be at least 1.")]
     public int ThreadCount { get; init; } = 2;
 
     [Option("seconds", ['s'], Description = "Number of seconds to run before stopping. If zero, requests all URLs once.", ValueName = "seconds")]
@@ -44,9 +47,9 @@ public class LoadTestOptions : ICommandParameterSet
     [HasDefaultValue]
     public string? UserAgent { get; init; }
 
-    [Option("domain", Description = "Primary domain. URLs from domain-alts are rewritten to this domain.", ValueName = "example.com")]
+    [Option("domain", Description = "Primary domain. URLs from domain-alts are rewritten to this domain. Defaults to the domain of the path if it's a URL.", ValueName = "example.com")]
     [HasDefaultValue]
-    public string? PrimaryDomain { get; init; }
+    public string? PrimaryDomain { get => field ?? UriHelpers.GetDomain(SitemapUrl); init; }
 
     [Option("domain-alts", Description = "Domains to rewrite to the primary domain, such as a production domain found in a sitemap for another environment.", ValueName = "www.example.com")]
     [HasDefaultValue]

@@ -1,4 +1,6 @@
 ﻿using Cocona;
+using LoadTest.Helpers;
+using System.ComponentModel.DataAnnotations;
 
 namespace LoadTest.Models;
 
@@ -11,18 +13,18 @@ public class WarmOptions : ICommandParameterSet, ICrawlOptions
     [HasDefaultValue]
     public List<string>? ExcludedUrlsRegexPatterns { get; init; }
 
-    [Option("spider", Description = "Also warm local pages linked from other pages. Requires --domain.")]
+    [Option("spider", Description = "Also warm local pages linked from other pages. Requires --domain if the path is a file.")]
     public bool IsSpiderEnabled { get; init; }
 
-    [Option("domain", Description = "Primary domain. The spider only follows links to this domain. URLs from domain-alts are rewritten to it.", ValueName = "example.com")]
+    [Option("domain", Description = "Primary domain. The spider only follows links to this domain. URLs from domain-alts are rewritten to it. Defaults to the domain of the path if it's a URL.", ValueName = "example.com")]
     [HasDefaultValue]
-    public string? PrimaryDomain { get; init; }
+    public string? PrimaryDomain { get => field ?? UriHelpers.GetDomain(SitemapUrl); init; }
 
     [Option("domain-alts", Description = "Domains to rewrite to the primary domain, such as a production domain found in a sitemap for another environment.", ValueName = "www.example.com")]
     [HasDefaultValue]
     public string[]? PrimaryDomainEquivalents { get; init; }
 
-    [Option("resources", ['r'], Description = "Also request embedded page resources (img, stylesheet, and script tags). Each is requested once for the whole site.")]
+    [Option("resources", ['r'], Description = "Also request embedded page resources (img, stylesheet, and script tags, including every srcset image). Each is requested once for the whole site.")]
     public bool IncludeResources { get; init; }
 
     [Option("resource-domains", Description = "Additional domains allowed when fetching embedded resources with --resources. The page's own domain is always allowed.", ValueName = "example.com")]
@@ -37,6 +39,7 @@ public class WarmOptions : ICommandParameterSet, ICrawlOptions
 
     [Option("threads", ['t'], Description = "Number of concurrent threads to make requests.", ValueName = "count")]
     [HasDefaultValue]
+    [Range(1, int.MaxValue, ErrorMessage = "--threads must be at least 1.")]
     public int ThreadCount { get; init; } = 2;
 
     [Option("delay", ['d'], Description = "Add delay between requests.")]

@@ -2,46 +2,39 @@
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
 using LoadTest.Models;
+using System.Text.RegularExpressions;
 using VoidCore.Model.Text;
 
 namespace LoadTest.Helpers;
 
-public static class HtmlScanner
+public static partial class HtmlScanner
 {
     /// <summary>
     /// Finds embedded resource links (img, stylesheet, and script) in HTML content, resolved against the page URI.
     /// Only resources on the page's own domain or one of <paramref name="allowedResourceDomains"/> are included.
     /// </summary>
-    public static async Task<List<Uri>> FindResourceLinksAsync(Uri pageUri, string htmlContent, string[]? allowedResourceDomains, CancellationToken cancellationToken)
+    /// <remarks>
+    /// A browser only requests one of the images in a srcset. Use <paramref name="includeSrcset"/> to find all of them.
+    /// </remarks>
+    public static async Task<List<Uri>> FindResourceLinksAsync(Uri pageUri, string htmlContent, string[]? allowedResourceDomains, CancellationToken cancellationToken, bool includeSrcset = false)
     {
         var parser = new HtmlParser();
         var doc = await parser.ParseDocumentAsync(htmlContent, cancellationToken);
 
-        var elements = doc?.QuerySelectorAll("img[src], link[href], script[src]")
-            ?? Enumerable.Empty<IElement>();
+        var baseUri = GetBaseUri(doc, pageUri);
+        var values = doc.QuerySelectorAll("img, picture source, link, script")
+            .SelectMany(x => GetResourceUrls(x, includeSrcset));
 
         var links = new List<Uri>();
 
-        foreach (var element in elements)
+        foreach (var value in values)
         {
-            var isLink = element.LocalName == "link";
-
-            // The CSS attribute selector can't match rel case-insensitively or handle multi-token
-            // values like rel="stylesheet preload", so filter link elements here.
-            if (isLink && !IsResourceLink(element))
-            {
-                continue;
-            }
-
-            var attributeName = isLink ? "href" : "src";
-            var value = element.GetAttribute(attributeName);
-
             if (string.IsNullOrWhiteSpace(value))
             {
                 continue;
             }
 
-            if (!Uri.TryCreate(pageUri, value, out var resourceUri) ||
+            if (!Uri.TryCreate(baseUri, value, out var resourceUri) ||
                 (resourceUri.Scheme != Uri.UriSchemeHttp && resourceUri.Scheme != Uri.UriSchemeHttps))
             {
                 continue;
@@ -57,6 +50,43 @@ public static class HtmlScanner
         }
 
         return links.Distinct().ToList();
+    }
+
+    private static IEnumerable<string?> GetResourceUrls(IElement element, bool includeSrcset)
+    {
+        var isLink = element.LocalName == "link";
+
+        // The CSS attribute selector can't match rel case-insensitively or handle multi-token
+        // values like rel="stylesheet preload", so filter link elements here.
+        if (isLink && !IsResourceLink(element))
+        {
+            return [];
+        }
+
+        var url = element.GetAttribute(isLink ? "href" : "src");
+
+        if (!includeSrcset)
+        {
+            return [url];
+        }
+
+        var srcset = element.GetAttribute(isLink ? "imagesrcset" : "srcset") ?? string.Empty;
+
+        return [url, .. SrcsetCandidateRegex().Matches(srcset).Select(x => x.Groups["url"].Value)];
+    }
+
+    // Candidates are a URL and an optional size, such as "small.jpg 480w, large.jpg 2x". URLs can contain commas, but not end with one.
+    [GeneratedRegex(@"[\s,]*(?<url>\S*[^\s,])(?:\s+[^,]*)?(?:,|$)", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex SrcsetCandidateRegex();
+
+    /// <summary>
+    /// Relative links resolve against the page's base element if it has one.
+    /// </summary>
+    private static Uri GetBaseUri(IDocument doc, Uri pageUri)
+    {
+        var baseHref = doc.QuerySelector("base[href]")?.GetAttribute("href");
+
+        return !string.IsNullOrWhiteSpace(baseHref) && Uri.TryCreate(pageUri, baseHref, out var baseUri) ? baseUri : pageUri;
     }
 
     // Preloaded assets are fetched by a real browser even if they're never applied, so they count as load.
@@ -91,13 +121,13 @@ public static class HtmlScanner
             // Gets the body element from the HTML content, using the API of the AngleSharp library
             var parser = new HtmlParser();
             var doc = await parser.ParseDocumentAsync(htmlContent, cancellationToken);
-            var body = doc?.Body;
+            var body = doc.Body;
 
             // Only select DOM from main element
             // If setting is empty, we'll just keep using body
             var main = (string.IsNullOrWhiteSpace(options.ContentIncludeSelector) ?
                 body :
-                doc?.QuerySelector(options.ContentIncludeSelector))
+                doc.QuerySelector(options.ContentIncludeSelector))
                 ?? throw new InvalidOperationException($"Could not find main content element using selector {options.ContentIncludeSelector}");
 
             if (!string.IsNullOrWhiteSpace(options.ContentExcludeSelector))
@@ -118,7 +148,7 @@ public static class HtmlScanner
             if (options.IsSpiderEnabled)
             {
                 // Look for local URLs to spider, check the whole page.
-                pageResult.SpiderLinks.AddRange(FindSpiderLinks(options, pageUrl, body));
+                pageResult.SpiderLinks.AddRange(FindSpiderLinks(options, pageUrl, doc));
             }
         }
         catch (OperationCanceledException)
@@ -136,66 +166,54 @@ public static class HtmlScanner
     }
 
     /// <summary>
-    /// Finds links to pages on the primary domain.
+    /// Finds links to pages on the primary domain. Relative links are resolved against <paramref name="pageUrl"/>, so it should be the URL after redirects.
     /// </summary>
     public static async Task<List<Uri>> FindSpiderLinksAsync(ICrawlOptions options, string pageUrl, string htmlContent, CancellationToken cancellationToken)
     {
         var doc = await new HtmlParser().ParseDocumentAsync(htmlContent, cancellationToken);
 
-        return FindSpiderLinks(options, pageUrl, doc.Body);
+        return FindSpiderLinks(options, pageUrl, doc);
     }
 
-    private static List<Uri> FindSpiderLinks(ICrawlOptions options, string pageUrl, IHtmlElement? body)
+    private static List<Uri> FindSpiderLinks(ICrawlOptions options, string pageUrl, IHtmlDocument doc)
     {
         var spiderLinks = new List<Uri>();
+        var baseUri = GetBaseUri(doc, new Uri(pageUrl));
 
-        var anchorElements = body?.QuerySelectorAll("a[href]");
+        var anchorElements = doc.Body?.QuerySelectorAll("a[href]");
 
         if (anchorElements is not null)
         {
             foreach (var element in anchorElements)
             {
-                var href = element.GetAttribute("href");
+                var href = element.GetAttribute("href")?.Trim().TrimStart('~');
 
-                if (string.IsNullOrWhiteSpace(href) || HasNonHttpScheme(href))
+                // Links with only a query string or fragment are to the same page.
+                if (string.IsNullOrWhiteSpace(href) || href.StartsWith('?') || href.StartsWith('#'))
                 {
                     continue;
                 }
 
-                var hrefUri = href.GetNormalizedUri(options.PrimaryDomain, options.PrimaryDomainEquivalents, pageUrl, quiet: true);
-
-                if (hrefUri is null)
+                // Ignore other schemes, such as mailto. Check before normalizing because it forces https.
+                if (!Uri.TryCreate(baseUri, href, out var resolvedUri) ||
+                    (resolvedUri.Scheme != Uri.UriSchemeHttp && resolvedUri.Scheme != Uri.UriSchemeHttps))
                 {
                     continue;
                 }
+
+                // Strips query string and fragments
+                var hrefUri = resolvedUri.AbsoluteUri.GetNormalizedUri(options.PrimaryDomain, options.PrimaryDomainEquivalents, null, quiet: true);
 
                 // Ignore external links
-                if (!hrefUri.Host.EqualsIgnoreCase(options.PrimaryDomain))
+                if (hrefUri?.IsOnDomain(options.PrimaryDomain) != true)
                 {
                     continue;
                 }
 
-                // Ignore other schemes
-                if (hrefUri.Scheme != "http" && hrefUri.Scheme != "https")
-                {
-                    continue;
-                }
-
-                // Strip query string and fragments
                 spiderLinks.Add(hrefUri);
             }
         }
 
         return spiderLinks;
-    }
-
-    // GetNormalizedUri forces https, so a link like mailto:a@example.com would otherwise be read as user info on a local host.
-    private static readonly string[] NonHttpSchemes = ["mailto:", "tel:", "sms:", "javascript:", "data:", "ftp:", "file:", "blob:"];
-
-    private static bool HasNonHttpScheme(string href)
-    {
-        var trimmed = href.TrimStart();
-
-        return NonHttpSchemes.Any(scheme => trimmed.StartsWith(scheme, StringComparison.OrdinalIgnoreCase));
     }
 }
