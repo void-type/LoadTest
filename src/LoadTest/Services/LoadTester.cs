@@ -14,7 +14,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
     /// If no <paramref name="run"/> controller is supplied, a new one is used and the keyboard is listened to for 'p', 'r', and 'q'.
     /// A supplied controller is driven by the caller.
     /// </remarks>
-    public async Task RunLoadTestAsync(LoadTestOptions options, CancellationToken cancellationToken, RunController? run = null)
+    public async Task<LoadTestThreadMetrics> RunLoadTestAsync(LoadTestOptions options, CancellationToken cancellationToken, RunController? run = null)
     {
         var urls = (await urlsRetriever.GetUrlsAsync(options.SitemapUrl, options.CustomHeaders, options.UserAgent, cancellationToken))
             .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -27,7 +27,7 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
         if (urls.Length == 0)
         {
             Console.WriteLine("No URLs found. Exiting.");
-            return;
+            return new LoadTestThreadMetrics();
         }
 
         var ownsController = run is null;
@@ -88,6 +88,8 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                 : 0;
             Console.WriteLine($"{metrics.ResourceRequestCount} resource requests, {metrics.ResourceErrorCount} resource errors = {resourceErrorPercent:F2}%");
         }
+
+        return metrics;
     }
 
     private static async Task<LoadTestThreadMetrics> StartThreadAsync(int threadNumber, string[] urls, long startTime,

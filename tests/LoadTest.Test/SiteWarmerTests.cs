@@ -81,12 +81,31 @@ public sealed class SiteWarmerTests : IDisposable
     }
 
     [Fact]
-    public async Task Non_html_page_is_a_success()
+    public async Task Non_html_page_is_a_success_and_is_not_scanned()
     {
         SetUrls("https://example.com/file.pdf");
-        _handler.Add("https://example.com/file.pdf", "not html");
+        _handler.Add("https://example.com/file.pdf", "<img src=\"/missing.png\">");
 
         Assert.True(await WarmAsync(new() { SitemapUrl = _urlsPath, IncludeResources = true }));
+    }
+
+    [Fact]
+    public async Task Fails_but_warms_the_rest_when_a_child_sitemap_fails()
+    {
+        _handler.Add("https://example.com/sitemap.xml", "<sitemapindex><sitemap><loc>https://example.com/missing.xml</loc></sitemap><sitemap><loc>https://example.com/ok.xml</loc></sitemap></sitemapindex>");
+        _handler.Add("https://example.com/ok.xml", "<urlset><url><loc>https://example.com/a</loc></url></urlset>");
+        _handler.AddHtml("https://example.com/a", "<html></html>");
+
+        Assert.False(await WarmAsync(new() { SitemapUrl = "https://example.com/sitemap.xml" }));
+        Assert.Contains("https://example.com/a", RequestedUrls());
+    }
+
+    [Fact]
+    public async Task Fails_when_there_are_no_threads()
+    {
+        SetUrls("https://example.com/a");
+
+        Assert.False(await WarmAsync(new() { SitemapUrl = _urlsPath, ThreadCount = 0 }));
     }
 
     [Fact]

@@ -14,7 +14,7 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
     /// <remarks>
     /// See <see cref="SiteCrawler.CrawlAsync"/> for how <paramref name="run"/> is used.
     /// </remarks>
-    /// <returns>True if the run wasn't cancelled and every page and resource responded successfully.</returns>
+    /// <returns>True if the run wasn't cancelled and every sitemap, page, and resource responded successfully.</returns>
     public async Task<bool> WarmAsync(WarmOptions options, CancellationToken cancellationToken, RunController? run = null)
     {
         if (options.IsSpiderEnabled && string.IsNullOrWhiteSpace(options.PrimaryDomain))
@@ -23,16 +23,26 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
             return false;
         }
 
+        if (options.ThreadCount < 1)
+        {
+            Console.WriteLine("--threads must be at least 1. Exiting.");
+            return false;
+        }
+
         // Shared by all threads so that each resource is requested once.
         var requestedResources = new ConcurrentDictionary<Uri, bool>();
 
+        var sitemapErrorCount = 0;
+
         var pages = await siteCrawler.CrawlAsync(options, "Warming site.",
-            (uri, _, token) => WarmPageAsync(options, uri, requestedResources, token), run, cancellationToken);
+            (uri, _, token) => WarmPageAsync(options, uri, requestedResources, token), run, cancellationToken, () => sitemapErrorCount++);
 
         if (pages is null)
         {
             return false;
         }
+
+        Console.WriteLine($"{sitemapErrorCount} sitemap errors");
 
         var pageErrorCount = pages.Count(x => x.IsError);
         Console.WriteLine($"{pageErrorCount} page errors");
@@ -60,7 +70,7 @@ public class SiteWarmer(HttpClient httpClient, SiteCrawler siteCrawler, HtmlCont
             }
         }
 
-        return pageErrorCount == 0 && resourceErrorCount == 0 && !cancellationToken.IsCancellationRequested;
+        return sitemapErrorCount == 0 && pageErrorCount == 0 && resourceErrorCount == 0 && !cancellationToken.IsCancellationRequested;
     }
 
     private async Task<WarmPageResult> WarmPageAsync(WarmOptions options, Uri uri, ConcurrentDictionary<Uri, bool> requestedResources, CancellationToken cancellationToken)

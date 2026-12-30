@@ -21,12 +21,13 @@ public class SiteCrawler(UrlsRetriever urlsRetriever)
     /// <param name="visitPageAsync">Visits a page. The bool is true if the page was only found by the spider. Should return a result rather than throw.</param>
     /// <param name="run">Pauses or stops the crawl.</param>
     /// <param name="cancellationToken">Cancels the crawl.</param>
+    /// <param name="onSitemapError">Called for each sitemap that can't be read.</param>
     /// <returns>Results of the visited pages, or null if there were no URLs to visit.</returns>
     public async Task<List<TPage>?> CrawlAsync<TPage>(ICrawlOptions options, string startMessage,
-        Func<Uri, bool, CancellationToken, Task<TPage>> visitPageAsync, RunController? run, CancellationToken cancellationToken)
+        Func<Uri, bool, CancellationToken, Task<TPage>> visitPageAsync, RunController? run, CancellationToken cancellationToken, Action? onSitemapError = null)
         where TPage : ICrawlPageResult
     {
-        var uris = (await urlsRetriever.GetUrlsAsync(options.SitemapUrl, options.CustomHeaders, options.UserAgent, cancellationToken))
+        var uris = (await urlsRetriever.GetUrlsAsync(options.SitemapUrl, options.CustomHeaders, options.UserAgent, cancellationToken, onSitemapError))
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Select(x => x.GetNormalizedUri(options.PrimaryDomain, options.PrimaryDomainEquivalents, null))
             .Where(x => x is not null && PathIsNotExcluded(options, x))

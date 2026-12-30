@@ -1,7 +1,9 @@
 ﻿namespace LoadTest.Test;
 
+using CsvHelper;
 using LoadTest.Models;
 using LoadTest.Services;
+using System.Globalization;
 
 public sealed class PageArchiverSaveTests : IDisposable
 {
@@ -59,6 +61,23 @@ public sealed class PageArchiverSaveTests : IDisposable
         var saved = await ArchiveAsync(new() { SitemapUrl = _urlsPath, OutputPath = _outputFolder, ScanCrossDomainRedirects = scanCrossDomainRedirects });
 
         Assert.Equal(expectedFiles, saved);
+    }
+
+    [Fact]
+    public async Task Csv_reports_status_errors_and_spidered_pages()
+    {
+        await File.WriteAllLinesAsync(_urlsPath, ["https://example.com/a"]);
+        _handler.AddHtml("https://example.com/a", "<html><body><a href=\"/missing\">missing</a></body></html>");
+
+        await ArchiveAsync(new() { SitemapUrl = _urlsPath, OutputPath = _outputFolder, IsSpiderEnabled = true, PrimaryDomain = "example.com" });
+
+        using var reader = new StreamReader(Assert.Single(Directory.GetFiles(_outputFolder, "*.csv")));
+        using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
+        var rows = csv.GetRecords<dynamic>()
+            .Select(x => $"{x.Url} {x.StatusCode} {x.IsRetrieveError} {x.IsOnlyFoundBySpider}")
+            .ToArray();
+
+        Assert.Equal(["https://example.com/a 200 False False", "https://example.com/missing 404 True True"], rows);
     }
 
     [Fact]

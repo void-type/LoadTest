@@ -80,6 +80,11 @@ public class HtmlContentRetriever(HttpClient httpClient) : IDisposable
             result.IsRetrieveError = true;
             return result;
         }
+        catch (NavigationException ex) when (!config.IsHtmlRequired && ex.Message.Contains("net::ERR_ABORTED"))
+        {
+            // The browser aborts navigation to file downloads.
+            return await GetServerContentAsync(config, uri, cancellationToken);
+        }
         catch (Exception ex)
         {
             Console.WriteLine($"Error retrieving HTML content for {uri.OriginalString}: {ex.Message}");
