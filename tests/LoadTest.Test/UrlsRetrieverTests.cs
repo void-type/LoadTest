@@ -78,6 +78,20 @@ public sealed class UrlsRetrieverTests : IDisposable
     }
 
     [Fact]
+    public async Task Requests_each_sitemap_once_when_they_list_each_other()
+    {
+        var handler = new FakeHttpMessageHandler()
+            .Add("https://example.com/sitemap.xml", SitemapIndex("https://example.com/sitemap.xml", "https://example.com/child.xml"))
+            .Add("https://example.com/child.xml", $"<root>{SitemapIndex("https://example.com/sitemap.xml")}{UrlSet("https://example.com/a")}</root>");
+
+        // Fail rather than loop forever.
+        handler.OnRequest = _ => Assert.True(handler.Requests.Count <= 2);
+
+        Assert.Contains("https://example.com/a", await GetUrlsAsync(handler, "https://example.com/sitemap.xml"));
+        Assert.Equal(["https://example.com/sitemap.xml", "https://example.com/child.xml"], handler.Requests.Select(x => x.Url));
+    }
+
+    [Fact]
     public async Task A_failing_child_sitemap_does_not_stop_the_others()
     {
         var handler = new FakeHttpMessageHandler()
