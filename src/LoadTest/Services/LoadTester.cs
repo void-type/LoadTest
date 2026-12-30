@@ -187,7 +187,8 @@ public class LoadTester(HttpClient httpClient, UrlsRetriever urlsRetriever)
                     HttpRequestHelper.ApplyHeaders(request, options.CustomHeaders, options.UserAgent);
                     using var response = await httpClient.SendAsync(request, cancellationToken);
 
-                    var isUnintendedMiss = response.StatusCode == System.Net.HttpStatusCode.NotFound && !shouldForce404;
+                    var isIntendedMiss = shouldForce404 && response.StatusCode == System.Net.HttpStatusCode.NotFound;
+                    var isUnintendedMiss = !response.IsSuccessStatusCode() && !isIntendedMiss;
 
                     if (isUnintendedMiss)
                     {
