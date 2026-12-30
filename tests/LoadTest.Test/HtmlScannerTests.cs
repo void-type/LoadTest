@@ -226,6 +226,74 @@ public class HtmlScannerTests
             result.SpiderLinks);
     }
 
+    [Theory]
+    // Relative to the page
+    [InlineData("rel.html", "https://example.com/blog/rel.html")]
+    [InlineData("./rel.html", "https://example.com/blog/rel.html")]
+    [InlineData("../about", "https://example.com/about")]
+    [InlineData("deeper/page?q=1#frag", "https://example.com/blog/deeper/page")]
+    // App root
+    [InlineData("~/about", "https://example.com/about")]
+    // Same page
+    [InlineData("?page=2", null)]
+    [InlineData("#top", null)]
+    // Not pages
+    [InlineData("mailto:someone@example.com", null)]
+    [InlineData("tel:5551234", null)]
+    [InlineData("javascript:void(0)", null)]
+    [InlineData("  JavaScript:void(0)", null)]
+    [InlineData("ftp://example.com/file", null)]
+    public async Task Spider_links_resolve_like_a_browser(string href, string expectedUrl)
+    {
+        var links = await HtmlScanner.FindSpiderLinksAsync(Options(), PageUri.ToString(), $"<body><a href=\"{href}\">x</a></body>", CancellationToken.None);
+
+        Assert.Equal(expectedUrl, links.SingleOrDefault()?.ToString());
+    }
+
+    [Fact]
+    public async Task Relative_links_resolve_against_the_base_element()
+    {
+        const string html = "<head><base href=\"/app/\"></head><body><a href=\"page\">x</a><img src=\"logo.png\"></body>";
+
+        Assert.Equal([new Uri("https://example.com/app/page")], await HtmlScanner.FindSpiderLinksAsync(Options(), PageUri.ToString(), html, CancellationToken.None));
+        Assert.Equal([new Uri("https://example.com/app/logo.png")], await HtmlScanner.FindResourceLinksAsync(PageUri, html, null, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("example.com", new[] { "/a", "/b" })]
+    [InlineData("example.com:8080", new[] { "/b" })]
+    public async Task Spider_links_match_the_port_only_if_the_domain_has_one(string domain, string[] expectedPaths)
+    {
+        const string html = "<body><a href=\"https://example.com/a\">a</a><a href=\"https://example.com:8080/b\">b</a></body>";
+
+        var links = await HtmlScanner.FindSpiderLinksAsync(new WarmOptions { PrimaryDomain = domain }, PageUri.ToString(), html, CancellationToken.None);
+
+        Assert.Equal(expectedPaths, links.Select(x => x.AbsolutePath));
+    }
+
+    [Theory]
+    [InlineData("<img src=\"/a.png\" srcset=\"/b.png 480w, /c.png 2x\">", new[] { "/a.png", "/b.png", "/c.png" })]
+    [InlineData("<img srcset=\"/a.png, /b.png 1.5x,/c.png 2x\">", new[] { "/a.png", "/b.png", "/c.png" })]
+    [InlineData("<picture><source srcset=\"/a.webp\"><img src=\"/a.png\"></picture>", new[] { "/a.webp", "/a.png" })]
+    [InlineData("<link rel=\"preload\" as=\"image\" imagesrcset=\"/a.png 1x\">", new[] { "/a.png" })]
+    // Commas inside a URL
+    [InlineData("<img srcset=\"/w_1,h_1/a.png 1x, /w_2,h_2/a.png 2x\">", new[] { "/w_1,h_1/a.png", "/w_2,h_2/a.png" })]
+    [InlineData("<img srcset=\"\">", new string[0])]
+    public async Task FindResourceLinksAsync_finds_every_srcset_image(string html, string[] expectedPaths)
+    {
+        var links = await HtmlScanner.FindResourceLinksAsync(PageUri, html, null, CancellationToken.None, includeSrcset: true);
+
+        Assert.Equal(expectedPaths, links.Select(x => x.AbsolutePath));
+    }
+
+    [Fact]
+    public async Task FindResourceLinksAsync_ignores_srcset_by_default()
+    {
+        var links = await HtmlScanner.FindResourceLinksAsync(PageUri, "<img src=\"/a.png\" srcset=\"/b.png 2x\">", null, CancellationToken.None);
+
+        Assert.Equal([new Uri("https://example.com/a.png")], links);
+    }
+
     [Fact]
     public async Task ScanAsync_spider_links_are_not_limited_by_include_selector()
     {

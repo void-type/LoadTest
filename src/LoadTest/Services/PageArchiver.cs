@@ -45,8 +45,6 @@ public class PageArchiver(SiteCrawler siteCrawler, HtmlContentRetriever htmlCont
             IsOnlyFoundBySpider = isSpiderPass
         };
 
-        var pageUrl = uri.ToString();
-
         try
         {
             var page = await client.GetContentAsync(options, uri, cancellationToken);
@@ -78,7 +76,7 @@ public class PageArchiver(SiteCrawler siteCrawler, HtmlContentRetriever htmlCont
                 return pageResult;
             }
 
-            var scanResult = await HtmlScanner.ScanAsync(options, pageUrl, page.HtmlContent, cancellationToken);
+            var scanResult = await HtmlScanner.ScanAsync(options, (page.ResponseUrl ?? uri).AbsoluteUri, page.HtmlContent, cancellationToken);
 
             pageResult.IsScanError = scanResult.IsScanError;
             pageResult.SpiderLinks = scanResult.SpiderLinks;
@@ -103,7 +101,7 @@ public class PageArchiver(SiteCrawler siteCrawler, HtmlContentRetriever htmlCont
                     return pageResult;
                 }
 
-                Console.WriteLine($"Saving {uri}. Found search terms {string.Join(", ", pageResult.SearchTermsFoundInHtml.Concat(pageResult.SearchTermsFoundInText))}");
+                Console.WriteLine($"Saving {uri}. Found search terms {string.Join(", ", pageResult.SearchTermsFoundInHtml.Union(pageResult.SearchTermsFoundInText))}");
             }
 
             await FileHelper.SaveHtmlContentAsync(options, uri, page.HtmlContent, cancellationToken);

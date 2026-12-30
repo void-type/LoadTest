@@ -1,4 +1,5 @@
 ﻿using Cocona;
+using LoadTest.Helpers;
 
 namespace LoadTest.Models;
 
@@ -10,6 +11,9 @@ public class SaveUrlsOptions : ICommandParameterSet
     [Option("output", ['o'], Description = "File path to save output to.", ValueName = "output")]
     public string OutputPath { get; init; } = string.Empty;
 
+    [Option("verbose", ['v'], Description = "Show more logging.")]
+    public bool IsVerbose { get; init; }
+
     [Option("header", Description = "Custom headers to include in requests. Format: \"Key: Value\".", ValueName = "header")]
     [HasDefaultValue]
     public List<string>? CustomHeaders { get; init; }
@@ -18,9 +22,9 @@ public class SaveUrlsOptions : ICommandParameterSet
     [HasDefaultValue]
     public string? UserAgent { get; init; }
 
-    [Option("domain", Description = "Primary domain. URLs from domain-alts are rewritten to this domain.", ValueName = "example.com")]
+    [Option("domain", Description = "Primary domain. URLs from domain-alts are rewritten to this domain. Defaults to the domain of the path if it's a URL.", ValueName = "example.com")]
     [HasDefaultValue]
-    public string? PrimaryDomain { get; init; }
+    public string? PrimaryDomain { get => field ?? UriHelpers.GetDomain(SitemapUrl); init; }
 
     [Option("domain-alts", Description = "Domains to rewrite to the primary domain, such as a production domain found in a sitemap for another environment.", ValueName = "www.example.com")]
     [HasDefaultValue]

@@ -94,6 +94,33 @@ public class UriHelpersTests
     }
 
     [Theory]
+    // A port in the primary domain is used
+    [InlineData("localhost:5111", "www.example.com", "https://www.example.com/a", "https://localhost:5111/a")]
+    // The original port is kept if neither has one
+    [InlineData("example.com", "localhost", "https://localhost:5111/a", "https://example.com:5111/a")]
+    // A port in the equivalent is replaced, and has to match
+    [InlineData("example.com", "localhost:5111", "https://localhost:5111/a", "https://example.com/a")]
+    [InlineData("example.com", "localhost:5111", "https://localhost:9999/a", "https://localhost:9999/a")]
+    // Without a primary domain there is nothing to rewrite to
+    [InlineData(null, "localhost", "https://localhost/a", null)]
+    public void GetNormalizedUri_equivalents_with_ports(string primaryDomain, string equivalent, string url, string expectedNormalizedUrl)
+    {
+        Assert.Equal(expectedNormalizedUrl, url.GetNormalizedUri(primaryDomain, [equivalent], null)?.ToString());
+    }
+
+    [Theory]
+    [InlineData("https://example.com/sitemap.xml", "example.com")]
+    [InlineData("http://localhost:5111", "localhost:5111")]
+    [InlineData("./urls.txt", null)]
+    [InlineData("C:/urls.txt", null)]
+    [InlineData("/urls.txt", null)]
+    [InlineData("", null)]
+    public void GetDomain_is_null_unless_the_path_is_a_url(string path, string expectedDomain)
+    {
+        Assert.Equal(expectedDomain, UriHelpers.GetDomain(path));
+    }
+
+    [Theory]
     [InlineData("www.example.com", "/TEST/TEST/", null, "https://www.example.com/test/test")]
     [InlineData("www.example.com", "~/TEST/TEST/", null, "https://www.example.com/test/test")]
     [InlineData("www.example.com", "/TEST/TEST/", "https://sample.com", "https://sample.com/test/test")]
